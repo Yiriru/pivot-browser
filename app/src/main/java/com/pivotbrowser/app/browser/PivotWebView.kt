@@ -14,6 +14,7 @@ import androidx.webkit.WebViewFeature
 import com.pivotbrowser.app.R
 import com.pivotbrowser.app.rotation.RotatableLayout
 import com.pivotbrowser.app.rotation.RotationAngle
+import com.pivotbrowser.app.rotation.RotationMath
 
 class PivotWebView @JvmOverloads constructor(
     context: Context,
@@ -68,7 +69,15 @@ class PivotWebView @JvmOverloads constructor(
         }
         rotatable.getLocationInWindow(tmpLocation)
         outLocation[0] = tmpLocation[0] + rotatable.paddingLeft + tmpOffset[0]
-        outLocation[1] = tmpLocation[1] + rotatable.paddingTop + tmpOffset[1]
+        // AwDisplayCutoutController compares this Y + height to the physical
+        // window height, ignoring rotation. Anchor the logical bottom inside
+        // the window without moving the View or changing touch coordinates.
+        outLocation[1] = RotationMath.viewportTop(
+            rotatable.rotationAngle,
+            tmpLocation[1] + rotatable.paddingTop + tmpOffset[1],
+            height,
+            tmpLocation[1] + rotatable.height - rotatable.paddingBottom
+        )
     }
 
     override fun getLocationOnScreen(outLocation: IntArray) {

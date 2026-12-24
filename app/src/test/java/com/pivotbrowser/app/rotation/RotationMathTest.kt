@@ -7,16 +7,16 @@ import org.junit.Test
 
 class RotationMathTest {
     @Test
-    fun `only tall quarter turns need a private display`() {
-        for (angle in RotationAngle.values()) {
-            val tall = RotationMath.computeChildSize(2340, 1080, angle)
-            val short = RotationMath.computeChildSize(1080, 2340, angle)
-            assertEquals(
-                angle == RotationAngle.DEG_90 || angle == RotationAngle.DEG_270,
-                RotationMath.needsPortraitDisplay(angle, tall.height - 120, 1080)
-            )
-            assertFalse(RotationMath.needsPortraitDisplay(angle, short.height - 120, 2340))
-            assertFalse(RotationMath.needsPortraitDisplay(angle, 1080, 1080))
+    fun `rotated viewport fits the window even with a toolbar or keyboard`() {
+        for (angle in listOf(RotationAngle.DEG_90, RotationAngle.DEG_270)) {
+            for (bottom in listOf(1080, 680)) {
+                val top = RotationMath.viewportTop(angle, 204, 2210, bottom)
+                assertEquals(bottom, top + 2210)
+            }
+            assertEquals(204, RotationMath.viewportTop(angle, 204, 850, 2340))
+        }
+        for (angle in listOf(RotationAngle.DEG_0, RotationAngle.DEG_180)) {
+            assertEquals(204, RotationMath.viewportTop(angle, 204, 2210, 1080))
         }
     }
 

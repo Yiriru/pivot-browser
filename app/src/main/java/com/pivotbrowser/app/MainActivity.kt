@@ -30,14 +30,12 @@ import androidx.recyclerview.widget.RecyclerView
 import com.pivotbrowser.app.browser.HistoryEntry
 import com.pivotbrowser.app.browser.HistoryStorage
 import com.pivotbrowser.app.browser.PivotWebView
-import com.pivotbrowser.app.browser.PortraitDisplay
 import com.pivotbrowser.app.browser.PrivacyPreferences
 import com.pivotbrowser.app.browser.TabManager
 import com.pivotbrowser.app.browser.TabRecord
 import com.pivotbrowser.app.browser.UrlUtils
 import com.pivotbrowser.app.databinding.ActivityMainBinding
 import com.pivotbrowser.app.rotation.RotationAngle
-import com.pivotbrowser.app.rotation.RotationMath
 import com.pivotbrowser.app.rotation.RotationPreferences
 import java.util.UUID
 
@@ -47,10 +45,6 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     private lateinit var prefs: SharedPreferences
     private lateinit var rotationPrefs: RotationPreferences
     private lateinit var privacyPrefs: PrivacyPreferences
-    private var displayFailed = false
-    private val updatePageHost = Runnable {
-        tabManager.activeWebView()?.let { attachPage(it) }
-    }
     private lateinit var tabManager: TabManager
     private lateinit var tabAdapter: TabAdapter
     private lateinit var historyAdapter: HistoryAdapter
@@ -89,11 +83,6 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
 
         historyEntries = HistoryStorage.load(prefs)
         tabManager = TabManager(this, prefs, privacyPrefs, this)
-        binding.rotatableLayout.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            // Reparent outside the current layout traversal.
-            binding.rotatableLayout.removeCallbacks(updatePageHost)
-            binding.rotatableLayout.post(updatePageHost)
-        }
         tabManager.applyCookiePolicyToAll()
         tabManager.restoreOrCreateDefault()
         applyUiTheme(isDarkUi)
@@ -126,8 +115,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     }
 
     override fun onDestroy() {
-        binding.rotatableLayout.removeCallbacks(updatePageHost)
-        clearPageHost()
+        binding.webViewContainer.removeAllViews()
         tabManager.destroyAll()
         super.onDestroy()
     }
@@ -147,7 +135,10 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         ViewCompat.setOnApplyWindowInsetsListener(binding.rootContainer) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             binding.rotatableLayout.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
+            // The parent already shrinks the content for the keyboard.
+            WindowInsetsCompat.Builder(insets)
+                .setInsets(WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.NONE)
+                .build()
         }
     }
 
@@ -537,35 +528,16 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
 
     // TabManager.Callbacks
 
-    private fun clearPageHost() {
-        val container = binding.webViewContainer
-        (container.getChildAt(0) as? PortraitDisplay)?.dispose()
-        container.removeAllViews()
-    }
-
-    private fun attachPage(page: PivotWebView) {
-        val layout = binding.rotatableLayout
-        val container = binding.webViewContainer
-        val separate = !displayFailed && RotationMath.needsPortraitDisplay(
-            layout.rotationAngle, container.height, layout.height
-        )
-        val current = container.getChildAt(0)
-        if (separate && current is PortraitDisplay && current.page === page) return
-        if (!separate && current === page) return
-
-        clearPageHost()
-        (page.parent as? ViewGroup)?.removeView(page)
-        val child = if (separate) {
-            PortraitDisplay(this, page) {
-                displayFailed = true
-                updatePageHost.run()
-            }
-        } else page
-        container.addView(child, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-    }
-
     override fun onActiveTabChanged(tab: TabRecord, webView: PivotWebView) {
-        attachPage(webView)
+        binding.webViewContainer.removeAllViews()
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        binding.webViewContainer.addView(
+            webView,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
         if (!binding.urlInput.hasFocus()) {
             binding.urlInput.setText(tab.url)
         }

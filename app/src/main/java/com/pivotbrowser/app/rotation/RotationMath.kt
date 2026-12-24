@@ -7,8 +7,11 @@ data class LayoutRect(val left: Int, val top: Int, val right: Int, val bottom: I
 data class Pivot(val x: Float, val y: Float)
 
 object RotationMath {
-    fun needsPortraitDisplay(angle: RotationAngle, viewportHeight: Int, windowHeight: Int) =
-        angle.isSwapped && windowHeight > 0 && viewportHeight > windowHeight
+    // Chromium treats any bottom overflow as an occluded visual viewport.
+    // A rotated page can be fully visible even when taller than the window.
+    fun viewportTop(angle: RotationAngle, top: Int, pageHeight: Int, bottom: Int): Int =
+        if (angle.isSwapped && bottom > 0) minOf(top, bottom - pageHeight) else top
+
 
     fun computeChildSize(
         parentWidth: Int,
