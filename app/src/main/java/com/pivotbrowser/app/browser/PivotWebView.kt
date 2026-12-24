@@ -5,6 +5,10 @@ import android.content.Context
 import android.util.AttributeSet
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.core.content.ContextCompat
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
+import com.pivotbrowser.app.R
 
 class PivotWebView @JvmOverloads constructor(
     context: Context,
@@ -27,6 +31,19 @@ class PivotWebView @JvmOverloads constructor(
             setSupportZoom(true)
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             userAgentString = if (isDesktopMode) DESKTOP_USER_AGENT else defaultUserAgent
+        }
+    }
+
+    fun applyDarkMode(isDarkMode: Boolean) {
+        setBackgroundColor(ContextCompat.getColor(context, R.color.pivot_surface))
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, isDarkMode)
+        } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+            @Suppress("DEPRECATION")
+            WebSettingsCompat.setForceDark(
+                settings,
+                if (isDarkMode) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF
+            )
         }
     }
 

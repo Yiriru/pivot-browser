@@ -2,6 +2,7 @@ package com.pivotbrowser.app.browser
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.view.View
 import android.webkit.CookieManager
@@ -154,6 +155,10 @@ class TabManager(
         }
     }
 
+    fun applyDarkModeToAll(isDarkMode: Boolean) {
+        webViews.values.forEach { it.applyDarkMode(isDarkMode) }
+    }
+
     fun clearWebViewCaches() {
         webViews.values.forEach { it.clearCache(true) }
     }
@@ -187,6 +192,9 @@ class TabManager(
         val tabId = record.id
         return PivotWebView(context).apply {
             applyBrowserSettings(record.isDesktopMode)
+            val isDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+            applyDarkMode(isDark)
             val cookieManager = CookieManager.getInstance()
             val accept = privacyPrefs.acceptCookies
             cookieManager.setAcceptCookie(accept)

@@ -3,6 +3,7 @@ package com.pivotbrowser.app
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -16,6 +17,7 @@ import android.widget.ImageButton
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -56,6 +58,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        applySystemBarAppearance(isSystemDarkMode())
 
         rotationPrefs = RotationPreferences(this)
         val initialAngle = if (savedInstanceState != null && savedInstanceState.containsKey(KEY_WINDOW_ROTATION)) {
@@ -91,6 +94,20 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         outState.putInt(KEY_WINDOW_ROTATION, binding.rotatableLayout.rotationAngle.degrees)
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val isDark = (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        applySystemBarAppearance(isDark)
+        tabManager.applyDarkModeToAll(isDark)
+        val surfaceColor = ContextCompat.getColor(this, R.color.pivot_surface)
+        binding.rootContainer.setBackgroundColor(surfaceColor)
+        binding.browserRoot.setBackgroundColor(surfaceColor)
+        binding.toolbarContainer.setBackgroundColor(surfaceColor)
+        binding.tabSwitcherOverlay.setBackgroundColor(surfaceColor)
+        binding.historyOverlay.setBackgroundColor(surfaceColor)
+        binding.privacyOverlay.setBackgroundColor(surfaceColor)
+    }
+
     override fun onPause() {
         super.onPause()
         tabManager.persist()
@@ -100,6 +117,17 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     override fun onDestroy() {
         tabManager.destroyAll()
         super.onDestroy()
+    }
+
+    private fun isSystemDarkMode(): Boolean {
+        return (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+    }
+
+    private fun applySystemBarAppearance(isDark: Boolean) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = !isDark
+        controller.isAppearanceLightNavigationBars = !isDark
     }
 
     private fun setupWindowInsets() {
