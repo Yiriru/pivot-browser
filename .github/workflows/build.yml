@@ -34,3 +34,24 @@ jobs:
         with:
           name: pivot-browser-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Allow emulator access to KVM
+        if: github.event_name == 'workflow_dispatch'
+        run: sudo setfacl -m "u:$(whoami):rw" /dev/kvm
+
+      - name: Check rotated scrolling on Android
+        if: github.event_name == 'workflow_dispatch'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: gradle connectedDebugAndroidTest --stacktrace
+
+      - name: Upload Android test results
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rotated-scroll-report
+          path: app/build/reports/androidTests/connected/
