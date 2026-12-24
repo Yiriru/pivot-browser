@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.util.AttributeSet
 import android.view.MotionEvent
+import android.view.View
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.core.content.ContextCompat
@@ -26,7 +27,6 @@ class PivotWebView @JvmOverloads constructor(
     private val childHelper = NestedScrollingChildHelper(this)
     private var lastTouchY = 0
     private var nestedOffsetY = 0
-    private val scrollOffset = IntArray(2)
     private val scrollConsumed = IntArray(2)
 
     init {
@@ -68,6 +68,11 @@ class PivotWebView @JvmOverloads constructor(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.pointerCount > 1) {
+            stopNestedScroll()
+            return super.onTouchEvent(ev)
+        }
+
         val event = MotionEvent.obtain(ev)
         val action = event.actionMasked
         if (action == MotionEvent.ACTION_DOWN) {
@@ -75,6 +80,7 @@ class PivotWebView @JvmOverloads constructor(
         }
         val eventY = event.y.toInt()
         event.offsetLocation(0f, nestedOffsetY.toFloat())
+        val container = parent as? View
 
         val handled = when (action) {
             MotionEvent.ACTION_DOWN -> {
@@ -84,21 +90,27 @@ class PivotWebView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_MOVE -> {
                 var deltaY = lastTouchY - eventY
-                scrollOffset[0] = 0
-                scrollOffset[1] = 0
                 scrollConsumed[0] = 0
                 scrollConsumed[1] = 0
-                if (dispatchNestedPreScroll(0, deltaY, scrollConsumed, scrollOffset)) {
+                val topBefore = container?.top ?: 0
+                if (dispatchNestedPreScroll(0, deltaY, scrollConsumed, null)) {
+                    val localOffsetY = (container?.top ?: 0) - topBefore
                     deltaY -= scrollConsumed[1]
-                    event.offsetLocation(0f, -scrollOffset[1].toFloat())
-                    nestedOffsetY += scrollOffset[1]
+                    event.offsetLocation(0f, -localOffsetY.toFloat())
+                    nestedOffsetY += localOffsetY
+                    lastTouchY = eventY - localOffsetY
+                } else {
+                    lastTouchY = eventY
                 }
-                lastTouchY = eventY - scrollOffset[1]
                 val result = super.onTouchEvent(event)
-                if (dispatchNestedScroll(0, scrollConsumed[1], 0, deltaY, scrollOffset)) {
-                    lastTouchY -= scrollOffset[1]
-                    event.offsetLocation(0f, scrollOffset[1].toFloat())
-                    nestedOffsetY += scrollOffset[1]
+                if (deltaY < 0) {
+                    val topBeforePost = container?.top ?: 0
+                    if (dispatchNestedScroll(0, 0, 0, deltaY, null)) {
+                        val localOffsetY = (container?.top ?: 0) - topBeforePost
+                        event.offsetLocation(0f, localOffsetY.toFloat())
+                        nestedOffsetY += localOffsetY
+                        lastTouchY -= localOffsetY
+                    }
                 }
                 result
             }

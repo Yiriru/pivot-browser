@@ -13,7 +13,7 @@ class RotationPreferences(context: Context) {
     }
 
     fun saveAngle(angle: RotationAngle) {
-        prefs.edit().putInt(KEY_GLOBAL_ROTATION_DEGREES, angle.degrees).apply()
+        prefs.edit().putInt(KEY_GLOBAL_ROTATION_DEGREES, angle.degrees).commit()
     }
 
     companion object {

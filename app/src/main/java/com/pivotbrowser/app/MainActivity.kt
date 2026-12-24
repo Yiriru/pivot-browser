@@ -109,6 +109,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
 
     override fun onPause() {
         super.onPause()
+        rotationPrefs.saveAngle(binding.rotatableLayout.rotationAngle)
         tabManager.persist()
         CookieManager.getInstance().flush()
     }
