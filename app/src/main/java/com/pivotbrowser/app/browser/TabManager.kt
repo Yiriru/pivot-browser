@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -94,6 +95,7 @@ class TabManager(
 
         tabs.removeAt(index)
         webViews.remove(id)?.apply {
+            (parent as? ViewGroup)?.removeView(this)
             stopLoading()
             destroy()
         }

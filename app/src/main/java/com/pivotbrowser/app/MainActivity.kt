@@ -30,6 +30,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.pivotbrowser.app.browser.HistoryEntry
 import com.pivotbrowser.app.browser.HistoryStorage
 import com.pivotbrowser.app.browser.PivotWebView
+import com.pivotbrowser.app.browser.PortraitDisplay
 import com.pivotbrowser.app.browser.PrivacyPreferences
 import com.pivotbrowser.app.browser.TabManager
 import com.pivotbrowser.app.browser.TabRecord
@@ -46,6 +47,10 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     private lateinit var prefs: SharedPreferences
     private lateinit var rotationPrefs: RotationPreferences
     private lateinit var privacyPrefs: PrivacyPreferences
+    private var displayFailed = false
+    private val updatePageHost = Runnable {
+        tabManager.activeWebView()?.let { attachPage(it) }
+    }
     private lateinit var tabManager: TabManager
     private lateinit var tabAdapter: TabAdapter
     private lateinit var historyAdapter: HistoryAdapter
@@ -85,7 +90,9 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         historyEntries = HistoryStorage.load(prefs)
         tabManager = TabManager(this, prefs, privacyPrefs, this)
         binding.rotatableLayout.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            tabManager.activeWebView()?.let(::updateWebViewLayer)
+            // Reparent outside the current layout traversal.
+            binding.rotatableLayout.removeCallbacks(updatePageHost)
+            binding.rotatableLayout.post(updatePageHost)
         }
         tabManager.applyCookiePolicyToAll()
         tabManager.restoreOrCreateDefault()
@@ -119,6 +126,8 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     }
 
     override fun onDestroy() {
+        binding.rotatableLayout.removeCallbacks(updatePageHost)
+        clearPageHost()
         tabManager.destroyAll()
         super.onDestroy()
     }
@@ -528,27 +537,35 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
 
     // TabManager.Callbacks
 
-    private fun updateWebViewLayer(webView: PivotWebView) {
+    private fun clearPageHost() {
+        val container = binding.webViewContainer
+        (container.getChildAt(0) as? PortraitDisplay)?.dispose()
+        container.removeAllViews()
+    }
+
+    private fun attachPage(page: PivotWebView) {
         val layout = binding.rotatableLayout
-        // In a landscape window Chromium can stop painting at the physical window
-        // height during a fling. Rasterize the tall viewport before rotating it.
-        val software = RotationMath.needsSoftwareRendering(
-            layout.rotationAngle, webView.height, layout.height
+        val container = binding.webViewContainer
+        val separate = !displayFailed && RotationMath.needsPortraitDisplay(
+            layout.rotationAngle, container.height, layout.height
         )
-        val layer = if (software) View.LAYER_TYPE_SOFTWARE else View.LAYER_TYPE_NONE
-        if (webView.layerType != layer) webView.setLayerType(layer, null)
+        val current = container.getChildAt(0)
+        if (separate && current is PortraitDisplay && current.page === page) return
+        if (!separate && current === page) return
+
+        clearPageHost()
+        (page.parent as? ViewGroup)?.removeView(page)
+        val child = if (separate) {
+            PortraitDisplay(this, page) {
+                displayFailed = true
+                updatePageHost.run()
+            }
+        } else page
+        container.addView(child, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     }
 
     override fun onActiveTabChanged(tab: TabRecord, webView: PivotWebView) {
-        binding.webViewContainer.removeAllViews()
-        (webView.parent as? ViewGroup)?.removeView(webView)
-        binding.webViewContainer.addView(
-            webView,
-            ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
+        attachPage(webView)
         if (!binding.urlInput.hasFocus()) {
             binding.urlInput.setText(tab.url)
         }

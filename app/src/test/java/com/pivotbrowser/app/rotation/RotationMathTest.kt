@@ -7,16 +7,16 @@ import org.junit.Test
 
 class RotationMathTest {
     @Test
-    fun `only tall quarter turns need software rendering`() {
+    fun `only tall quarter turns need a private display`() {
         for (angle in RotationAngle.values()) {
             val tall = RotationMath.computeChildSize(2340, 1080, angle)
             val short = RotationMath.computeChildSize(1080, 2340, angle)
             assertEquals(
                 angle == RotationAngle.DEG_90 || angle == RotationAngle.DEG_270,
-                RotationMath.needsSoftwareRendering(angle, tall.height - 120, 1080)
+                RotationMath.needsPortraitDisplay(angle, tall.height - 120, 1080)
             )
-            assertFalse(RotationMath.needsSoftwareRendering(angle, short.height - 120, 2340))
-            assertFalse(RotationMath.needsSoftwareRendering(angle, 1080, 1080))
+            assertFalse(RotationMath.needsPortraitDisplay(angle, short.height - 120, 2340))
+            assertFalse(RotationMath.needsPortraitDisplay(angle, 1080, 1080))
         }
     }
 

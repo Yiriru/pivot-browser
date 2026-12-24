@@ -10,6 +10,7 @@ import android.webkit.WebView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.pivotbrowser.app.browser.PortraitDisplay
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,7 +34,8 @@ class RotatedScrollTest {
 
             lateinit var page: WebView
             scenario.onActivity {
-                page = it.findViewById<ViewGroup>(R.id.webViewContainer).getChildAt(0) as WebView
+                val host = it.findViewById<ViewGroup>(R.id.webViewContainer).getChildAt(0)
+                page = if (host is PortraitDisplay) host.page else host as WebView
                 // Separate painted blocks so a missing tile reveals the white page.
                 val html = "<body style='margin:0;background:white'>" +
                     "<div style='height:100px;background:rgb(0,200,80)'></div>".repeat(500)
@@ -48,8 +50,10 @@ class RotatedScrollTest {
                 eventually("painted portrait page") {
                     var ready = false
                     scenario.onActivity {
-                        val container = it.findViewById<View>(R.id.webViewContainer)
-                        ready = page.height > it.window.decorView.height &&
+                        val container = it.findViewById<ViewGroup>(R.id.webViewContainer)
+                        ready = container.getChildAt(0) is PortraitDisplay &&
+                            page.display != null && page.display != container.display &&
+                            page.height == container.height &&
                             container.getGlobalVisibleRect(bounds) && page.canScrollVertically(1)
                     }
                     ready && painted(bounds)
