@@ -147,6 +147,7 @@
                 android:visibility="gone">
 
                 <LinearLayout
+                    android:id="@+id/overflowCard"
                     android:layout_width="220dp"
                     android:layout_height="wrap_content"
                     android:layout_gravity="top|end"
@@ -279,6 +280,7 @@
                 android:visibility="gone">
 
                 <LinearLayout
+                    android:id="@+id/anglePickerCard"
                     android:layout_width="220dp"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
@@ -288,6 +290,7 @@
                     android:padding="12dp">
 
                     <TextView
+                        android:id="@+id/txtAnglePickerTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="8dp"
@@ -365,6 +368,7 @@
                     android:orientation="vertical">
 
                     <LinearLayout
+                        android:id="@+id/tabSwitcherHeader"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
                         android:background="@color/pivot_surface_variant"
@@ -374,6 +378,7 @@
                         android:paddingEnd="8dp">
 
                         <TextView
+                            android:id="@+id/txtTabSwitcherTitle"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
@@ -425,6 +430,7 @@
                     android:orientation="vertical">
 
                     <LinearLayout
+                        android:id="@+id/historyHeader"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
                         android:background="@color/pivot_surface_variant"
@@ -434,6 +440,7 @@
                         android:paddingEnd="8dp">
 
                         <TextView
+                            android:id="@+id/txtHistoryTitle"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
@@ -495,6 +502,7 @@
                     android:orientation="vertical">
 
                     <LinearLayout
+                        android:id="@+id/privacyHeader"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
                         android:background="@color/pivot_surface_variant"
@@ -504,6 +512,7 @@
                         android:paddingEnd="8dp">
 
                         <TextView
+                            android:id="@+id/txtPrivacyTitle"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
@@ -531,6 +540,22 @@
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
                             android:padding="16dp">
+
+                            <androidx.appcompat.widget.SwitchCompat
+                                android:id="@+id/switchDarkUi"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/dark_ui_theme"
+                                android:textColor="@color/pivot_on_surface" />
+
+                            <androidx.appcompat.widget.SwitchCompat
+                                android:id="@+id/switchDarkenWebsites"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/darken_websites"
+                                android:textColor="@color/pivot_on_surface" />
 
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchAcceptCookies"

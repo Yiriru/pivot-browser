@@ -3,7 +3,10 @@ package com.pivotbrowser.app
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -18,7 +21,7 @@ import android.widget.ImageButton
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -57,7 +60,11 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        applySystemBarAppearance(isSystemDarkMode())
+
+        prefs = getSharedPreferences(RotationPreferences.PREFS_NAME, Context.MODE_PRIVATE)
+        privacyPrefs = PrivacyPreferences(prefs)
+        val isDarkUi = privacyPrefs.isDarkUiEnabled(isSystemDarkMode())
+        applyWebNightMode(isDarkUi, privacyPrefs.darkenWebsites)
 
         rotationPrefs = RotationPreferences(this)
         val initialAngle = if (savedInstanceState != null && savedInstanceState.containsKey(KEY_WINDOW_ROTATION)) {
@@ -74,12 +81,11 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         setupOverlays()
         setupBackNavigation()
 
-        prefs = getSharedPreferences(RotationPreferences.PREFS_NAME, Context.MODE_PRIVATE)
-        privacyPrefs = PrivacyPreferences(prefs)
         historyEntries = HistoryStorage.load(prefs)
         tabManager = TabManager(this, prefs, privacyPrefs, this)
         tabManager.applyCookiePolicyToAll()
         tabManager.restoreOrCreateDefault()
+        applyUiTheme(isDarkUi)
 
         val incomingUrl = intent?.dataString
         if (savedInstanceState == null && !incomingUrl.isNullOrBlank()) {
@@ -94,16 +100,11 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val isDark = (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        applySystemBarAppearance(isDark)
-        tabManager.applyDarkModeToAll(isDark)
-        val surfaceColor = ContextCompat.getColor(this, R.color.pivot_surface)
-        binding.rootContainer.setBackgroundColor(surfaceColor)
-        binding.browserRoot.setBackgroundColor(surfaceColor)
-        binding.toolbarContainer.setBackgroundColor(surfaceColor)
-        binding.tabSwitcherOverlay.setBackgroundColor(surfaceColor)
-        binding.historyOverlay.setBackgroundColor(surfaceColor)
-        binding.privacyOverlay.setBackgroundColor(surfaceColor)
+        val isDarkUi = privacyPrefs.isDarkUiEnabled(
+            (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        )
+        applyUiTheme(isDarkUi)
+        tabManager.applyDarkModeToAll(isDarkUi, privacyPrefs.darkenWebsites)
     }
 
     override fun onPause() {
@@ -299,6 +300,19 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         binding.btnPrivacyClose.setOnClickListener {
             binding.privacyOverlay.visibility = View.GONE
         }
+        binding.switchDarkUi.setOnCheckedChangeListener { _, isChecked ->
+            privacyPrefs.setDarkUiEnabled(isChecked)
+            binding.switchDarkenWebsites.isEnabled = isChecked
+            applyWebNightMode(isChecked, privacyPrefs.darkenWebsites)
+            applyUiTheme(isChecked)
+            tabManager.applyDarkModeToAll(isChecked, privacyPrefs.darkenWebsites)
+        }
+        binding.switchDarkenWebsites.setOnCheckedChangeListener { _, isChecked ->
+            privacyPrefs.darkenWebsites = isChecked
+            val isDarkUi = privacyPrefs.isDarkUiEnabled(isSystemDarkMode())
+            applyWebNightMode(isDarkUi, isChecked)
+            tabManager.applyDarkModeToAll(isDarkUi, isChecked)
+        }
         binding.switchAcceptCookies.setOnCheckedChangeListener { _, isChecked ->
             privacyPrefs.acceptCookies = isChecked
             binding.switchThirdPartyCookies.isEnabled = isChecked
@@ -395,7 +409,86 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         binding.txtHistoryEmpty.visibility = if (historyEntries.isEmpty()) View.VISIBLE else View.GONE
     }
 
+    private fun applyWebNightMode(isDarkUi: Boolean, darkenWebsites: Boolean) {
+        val targetMode = if (isDarkUi && darkenWebsites) {
+            AppCompatDelegate.MODE_NIGHT_YES
+        } else {
+            AppCompatDelegate.MODE_NIGHT_NO
+        }
+        if (AppCompatDelegate.getDefaultNightMode() != targetMode) {
+            AppCompatDelegate.setDefaultNightMode(targetMode)
+        }
+    }
+
+    private fun applyUiTheme(isDarkUi: Boolean) {
+        applySystemBarAppearance(isDarkUi)
+        val surface = Color.parseColor(if (isDarkUi) "#0F172A" else "#FFFFFF")
+        val surfaceVariant = Color.parseColor(if (isDarkUi) "#1E293B" else "#F1F5F9")
+        val onSurface = Color.parseColor(if (isDarkUi) "#F1F5F9" else "#0F172A")
+        val onSurfaceVariant = Color.parseColor(if (isDarkUi) "#94A3B8" else "#475569")
+
+        binding.rootContainer.setBackgroundColor(surface)
+        binding.browserRoot.setBackgroundColor(surface)
+        binding.toolbarContainer.setBackgroundColor(surface)
+        binding.overflowCard.setBackgroundColor(surface)
+        binding.anglePickerCard.setBackgroundColor(surface)
+        binding.tabSwitcherOverlay.setBackgroundColor(surface)
+        binding.historyOverlay.setBackgroundColor(surface)
+        binding.privacyOverlay.setBackgroundColor(surface)
+
+        binding.tabSwitcherHeader.setBackgroundColor(surfaceVariant)
+        binding.historyHeader.setBackgroundColor(surfaceVariant)
+        binding.privacyHeader.setBackgroundColor(surfaceVariant)
+
+        binding.urlInput.backgroundTintList = ColorStateList.valueOf(surfaceVariant)
+        binding.urlInput.setTextColor(onSurface)
+        binding.urlInput.setHintTextColor(onSurfaceVariant)
+
+        binding.btnShowToolbar.backgroundTintList = ColorStateList.valueOf(surfaceVariant)
+        binding.btnShowToolbar.setTextColor(onSurface)
+
+        binding.txtTabCount.setTextColor(onSurface)
+        (binding.txtTabCount.background as? GradientDrawable)?.setStroke(
+            (1.5f * resources.displayMetrics.density).toInt(),
+            onSurface
+        )
+
+        val iconTint = ColorStateList.valueOf(onSurface)
+        binding.btnRotate.imageTintList = iconTint
+        binding.btnOverflow.imageTintList = iconTint
+        binding.btnTabSwitcherClose.imageTintList = iconTint
+        binding.btnHistoryClose.imageTintList = iconTint
+        binding.btnPrivacyClose.imageTintList = iconTint
+
+        binding.txtAnglePickerTitle.setTextColor(onSurface)
+        binding.txtTabSwitcherTitle.setTextColor(onSurface)
+        binding.txtHistoryTitle.setTextColor(onSurface)
+        binding.txtPrivacyTitle.setTextColor(onSurface)
+        binding.txtHistoryEmpty.setTextColor(onSurfaceVariant)
+        binding.txtPrivacyStatus.setTextColor(onSurfaceVariant)
+
+        binding.menuHideToolbar.setTextColor(onSurface)
+        binding.menuRotateCcw.setTextColor(onSurface)
+        binding.menuDesktopSite.setTextColor(onSurface)
+        binding.menuHistory.setTextColor(onSurface)
+        binding.menuPrivacy.setTextColor(onSurface)
+        binding.menuNewTab.setTextColor(onSurface)
+        binding.menuNewWindow.setTextColor(onSurface)
+        binding.menuCloseTab.setTextColor(onSurface)
+
+        binding.switchDarkUi.setTextColor(onSurface)
+        binding.switchDarkenWebsites.setTextColor(onSurface)
+        binding.switchAcceptCookies.setTextColor(onSurface)
+        binding.switchThirdPartyCookies.setTextColor(onSurface)
+        binding.switchSaveHistory.setTextColor(onSurface)
+    }
+
     private fun syncPrivacyUi() {
+        val isDarkUi = privacyPrefs.isDarkUiEnabled(isSystemDarkMode())
+        binding.switchDarkUi.isChecked = isDarkUi
+        binding.switchDarkenWebsites.isChecked = privacyPrefs.darkenWebsites
+        binding.switchDarkenWebsites.isEnabled = isDarkUi
+
         val accept = privacyPrefs.acceptCookies
         binding.switchAcceptCookies.isChecked = accept
         binding.switchThirdPartyCookies.isChecked = privacyPrefs.acceptThirdPartyCookies

@@ -41,15 +41,21 @@ class PivotWebView @JvmOverloads constructor(
         }
     }
 
-    fun applyDarkMode(isDarkMode: Boolean) {
-        setBackgroundColor(ContextCompat.getColor(context, R.color.pivot_surface))
+    fun applyDarkMode(isDarkUi: Boolean, darkenWebsites: Boolean) {
+        val shouldDarkenWeb = isDarkUi && darkenWebsites
+        setBackgroundColor(
+            ContextCompat.getColor(
+                context,
+                if (isDarkUi) R.color.pivot_surface else R.color.pivot_surface
+            )
+        )
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-            WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, isDarkMode)
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, shouldDarkenWeb)
         } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
             @Suppress("DEPRECATION")
             WebSettingsCompat.setForceDark(
                 settings,
-                if (isDarkMode) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF
+                if (shouldDarkenWeb) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF
             )
         }
     }
@@ -81,17 +87,7 @@ class PivotWebView @JvmOverloads constructor(
             ?: return super.getGlobalVisibleRect(r, globalOffset)
 
         val browserRoot = rotatable.getChildAt(0) ?: return super.getGlobalVisibleRect(r, globalOffset)
-        val localLeft = tmpOffset[0]
-        val localTop = tmpOffset[1]
-        val localRight = localLeft + width
-        val localBottom = localTop + height
-
-        val clippedLeft = localLeft.coerceAtLeast(0)
-        val clippedTop = localTop.coerceAtLeast(0)
-        val clippedRight = localRight.coerceAtMost(browserRoot.width)
-        val clippedBottom = localBottom.coerceAtMost(browserRoot.height)
-
-        if (clippedLeft >= clippedRight || clippedTop >= clippedBottom) {
+        if (width <= 0 || height <= 0 || !isShown) {
             r?.setEmpty()
             return false
         }
@@ -99,15 +95,49 @@ class PivotWebView @JvmOverloads constructor(
         rotatable.getLocationInWindow(tmpLocation)
         val baseX = tmpLocation[0] + rotatable.paddingLeft
         val baseY = tmpLocation[1] + rotatable.paddingTop
-
-        r?.set(
-            baseX + clippedLeft,
-            baseY + clippedTop,
-            baseX + clippedRight,
-            baseY + clippedBottom
+        val maxDim = maxOf(
+            rootView?.width ?: 0,
+            rootView?.height ?: 0,
+            rotatable.width,
+            rotatable.height,
+            browserRoot.width,
+            browserRoot.height,
+            tmpOffset[0] + width,
+            tmpOffset[1] + height
         )
-        globalOffset?.set(baseX + localLeft, baseY + localTop)
+
+        // Cover the full bounding square in both rotated window space (transform.Inverse())
+        // and unrotated local space (r - location) so landscape 90°/270° never truncates scroll tiles.
+        r?.set(0, 0, baseX + maxDim, baseY + maxDim)
+        globalOffset?.set(baseX + tmpOffset[0], baseY + tmpOffset[1])
         return true
+    }
+
+    override fun getWindowVisibleDisplayFrame(outRect: Rect?) {
+        super.getWindowVisibleDisplayFrame(outRect)
+        if (outRect == null) return
+        val rotatable = computeUnrotatedOffsetIfRotated(tmpOffset) ?: return
+        val browserRoot = rotatable.getChildAt(0) ?: return
+
+        rotatable.getLocationInWindow(tmpLocation)
+        val baseX = tmpLocation[0] + rotatable.paddingLeft
+        val baseY = tmpLocation[1] + rotatable.paddingTop
+        val maxDim = maxOf(
+            rootView?.width ?: 0,
+            rootView?.height ?: 0,
+            rotatable.width,
+            rotatable.height,
+            browserRoot.width,
+            browserRoot.height,
+            tmpOffset[0] + width,
+            tmpOffset[1] + height
+        )
+        outRect.set(
+            0,
+            0,
+            maxOf(outRect.right, baseX + maxDim),
+            maxOf(outRect.bottom, baseY + maxDim)
+        )
     }
 
     /**

@@ -21,7 +21,9 @@
     <string name="angle_270">270°</string>
     <string name="close">Close</string>
     <string name="history">History</string>
-    <string name="privacy_and_data">Privacy &amp; data</string>
+    <string name="privacy_and_data">Settings &amp; privacy</string>
+    <string name="dark_ui_theme">Dark UI theme</string>
+    <string name="darken_websites">Darken websites</string>
     <string name="clear_history">Clear history</string>
     <string name="no_history">No browsing history yet</string>
     <string name="accept_cookies">Accept cookies</string>

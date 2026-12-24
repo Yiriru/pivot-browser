@@ -154,8 +154,8 @@ class TabManager(
         }
     }
 
-    fun applyDarkModeToAll(isDarkMode: Boolean) {
-        webViews.values.forEach { it.applyDarkMode(isDarkMode) }
+    fun applyDarkModeToAll(isDarkUi: Boolean, darkenWebsites: Boolean) {
+        webViews.values.forEach { it.applyDarkMode(isDarkUi, darkenWebsites) }
     }
 
     fun clearWebViewCaches() {
@@ -191,9 +191,9 @@ class TabManager(
         val tabId = record.id
         return PivotWebView(context).apply {
             applyBrowserSettings(record.isDesktopMode)
-            val isDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            val isSystemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
-            applyDarkMode(isDark)
+            applyDarkMode(privacyPrefs.isDarkUiEnabled(isSystemDark), privacyPrefs.darkenWebsites)
             val cookieManager = CookieManager.getInstance()
             val accept = privacyPrefs.acceptCookies
             cookieManager.setAcceptCookie(accept)
