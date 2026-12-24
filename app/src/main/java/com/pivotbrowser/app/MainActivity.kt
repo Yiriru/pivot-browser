@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
@@ -33,7 +34,6 @@ import com.pivotbrowser.app.browser.UrlUtils
 import com.pivotbrowser.app.databinding.ActivityMainBinding
 import com.pivotbrowser.app.rotation.RotationAngle
 import com.pivotbrowser.app.rotation.RotationPreferences
-import com.pivotbrowser.app.ui.ToolbarScrollController
 import java.util.UUID
 
 class MainActivity : AppCompatActivity(), TabManager.Callbacks {
@@ -43,7 +43,6 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     private lateinit var rotationPrefs: RotationPreferences
     private lateinit var privacyPrefs: PrivacyPreferences
     private lateinit var tabManager: TabManager
-    private lateinit var toolbarController: ToolbarScrollController
     private lateinit var tabAdapter: TabAdapter
     private lateinit var historyAdapter: HistoryAdapter
 
@@ -67,9 +66,8 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
             rotationPrefs.loadAngle()
         }
         binding.rotatableLayout.rotationAngle = initialAngle
-
-        val toolbarHeightPx = (48f * resources.displayMetrics.density)
-        toolbarController = ToolbarScrollController(toolbarHeightPx)
+        binding.browserRoot.outlineProvider = ViewOutlineProvider.BOUNDS
+        binding.browserRoot.clipToOutline = true
 
         setupWindowInsets()
         setupToolbar()
@@ -102,6 +100,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         val surfaceColor = ContextCompat.getColor(this, R.color.pivot_surface)
         binding.rootContainer.setBackgroundColor(surfaceColor)
         binding.browserRoot.setBackgroundColor(surfaceColor)
+        binding.appBarLayout.setBackgroundColor(surfaceColor)
         binding.toolbarContainer.setBackgroundColor(surfaceColor)
         binding.tabSwitcherOverlay.setBackgroundColor(surfaceColor)
         binding.historyOverlay.setBackgroundColor(surfaceColor)
@@ -140,9 +139,8 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
 
     private fun setupToolbar() {
         binding.urlInput.setOnFocusChangeListener { _, hasFocus ->
-            toolbarController.isPinned = hasFocus
             if (hasFocus) {
-                applyToolbarOffset(toolbarController.reveal())
+                binding.appBarLayout.setExpanded(true, true)
             }
         }
 
@@ -387,10 +385,6 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         }
     }
 
-    private fun applyToolbarOffset(offsetPx: Float) {
-        binding.toolbarContainer.translationY = offsetPx
-    }
-
     private fun refreshHistoryUi() {
         historyAdapter.submitList(historyEntries)
         binding.txtHistoryEmpty.visibility = if (historyEntries.isEmpty()) View.VISIBLE else View.GONE
@@ -445,7 +439,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         if (!binding.urlInput.hasFocus()) {
             binding.urlInput.setText(tab.url)
         }
-        applyToolbarOffset(toolbarController.reveal())
+        binding.appBarLayout.setExpanded(true, true)
     }
 
     override fun onTabListChanged(tabs: List<TabRecord>, activeTabId: String?) {
@@ -478,7 +472,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     }
 
     override fun onScrollDelta(dx: Int, dy: Int, scrollY: Int) {
-        applyToolbarOffset(toolbarController.onScroll(dy, scrollY))
+        // Handled natively by CoordinatorLayout + AppBarLayout nested scrolling.
     }
 
     override fun onShowFullscreenView(view: View, callback: WebChromeClient.CustomViewCallback) {
@@ -488,7 +482,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         }
         customFullscreenView = view
         customViewCallback = callback
-        binding.toolbarContainer.visibility = View.GONE
+        binding.appBarLayout.visibility = View.GONE
         binding.fullscreenContainer.removeAllViews()
         binding.fullscreenContainer.addView(
             view,
@@ -504,7 +498,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         val view = customFullscreenView ?: return
         binding.fullscreenContainer.removeView(view)
         binding.fullscreenContainer.visibility = View.GONE
-        binding.toolbarContainer.visibility = View.VISIBLE
+        binding.appBarLayout.visibility = View.VISIBLE
         customFullscreenView = null
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null

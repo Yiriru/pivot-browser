@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/rootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -15,23 +16,33 @@
             android:id="@+id/browserRoot"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@color/pivot_surface">
+            android:background="@color/pivot_surface"
+            android:clipChildren="true"
+            android:clipToPadding="true">
 
-            <!-- WebView container -->
-            <FrameLayout
-                android:id="@+id/webViewContainer"
+            <!-- CoordinatorLayout gives true 1:1 nested scrolling with zero overlap at page top -->
+            <androidx.coordinatorlayout.widget.CoordinatorLayout
+                android:id="@+id/browserCoordinator"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent" />
+                android:layout_height="match_parent"
+                android:clipChildren="true"
+                android:clipToPadding="true">
 
-            <!-- Compact auto-hiding top toolbar -->
-            <LinearLayout
-                android:id="@+id/toolbarContainer"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top"
-                android:background="@color/pivot_surface"
-                android:elevation="4dp"
-                android:orientation="vertical">
+                <com.google.android.material.appbar.AppBarLayout
+                    android:id="@+id/appBarLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/pivot_surface"
+                    app:elevation="4dp">
+
+                    <!-- Compact top toolbar -->
+                    <LinearLayout
+                        android:id="@+id/toolbarContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@color/pivot_surface"
+                        android:orientation="vertical"
+                        app:layout_scrollFlags="scroll|enterAlways|snap">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -104,7 +115,16 @@
                     android:layout_height="2dp"
                     android:max="100"
                     android:visibility="gone" />
-            </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.appbar.AppBarLayout>
+
+                <!-- WebView container -->
+                <FrameLayout
+                    android:id="@+id/webViewContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    app:layout_behavior="@string/appbar_scrolling_view_behavior" />
+            </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
             <!-- In-layout Overflow Menu overlay -->
             <FrameLayout
