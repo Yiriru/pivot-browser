@@ -34,4 +34,6 @@
     <string name="cleared_cache">Cache and site data cleared</string>
     <string name="cleared_history">History cleared</string>
     <string name="cleared_all">All browsing data cleared</string>
+    <string name="hide_toolbar">Hide toolbar</string>
+    <string name="show_toolbar">Show toolbar</string>
 </resources>

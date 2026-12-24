@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/rootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -20,29 +19,21 @@
             android:clipChildren="true"
             android:clipToPadding="true">
 
-            <!-- CoordinatorLayout gives true 1:1 nested scrolling with zero overlap at page top -->
-            <androidx.coordinatorlayout.widget.CoordinatorLayout
-                android:id="@+id/browserCoordinator"
+            <!-- Plain LinearLayout: toolbar sits cleanly above WebView with zero overlap or scroll interference -->
+            <LinearLayout
+                android:id="@+id/browserContent"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:clipChildren="true"
-                android:clipToPadding="true">
+                android:orientation="vertical">
 
-                <com.google.android.material.appbar.AppBarLayout
-                    android:id="@+id/appBarLayout"
+                <!-- Compact top toolbar -->
+                <LinearLayout
+                    android:id="@+id/toolbarContainer"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@color/pivot_surface"
-                    app:elevation="4dp">
-
-                    <!-- Compact top toolbar -->
-                    <LinearLayout
-                        android:id="@+id/toolbarContainer"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="@color/pivot_surface"
-                        android:orientation="vertical"
-                        app:layout_scrollFlags="scroll|enterAlways|snap">
+                    android:elevation="4dp"
+                    android:orientation="vertical">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -108,23 +99,41 @@
                         android:src="@drawable/ic_more_vert" />
                 </LinearLayout>
 
-                <ProgressBar
-                    android:id="@+id/progressBar"
-                    style="?android:attr/progressBarStyleHorizontal"
-                    android:layout_width="match_parent"
-                    android:layout_height="2dp"
-                    android:max="100"
-                    android:visibility="gone" />
-                    </LinearLayout>
-                </com.google.android.material.appbar.AppBarLayout>
+                    <ProgressBar
+                        android:id="@+id/progressBar"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="2dp"
+                        android:max="100"
+                        android:visibility="gone" />
+                </LinearLayout>
 
                 <!-- WebView container -->
                 <FrameLayout
                     android:id="@+id/webViewContainer"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    app:layout_behavior="@string/appbar_scrolling_view_behavior" />
-            </androidx.coordinatorlayout.widget.CoordinatorLayout>
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+            </LinearLayout>
+
+            <!-- Floating button to restore the toolbar when manually hidden -->
+            <TextView
+                android:id="@+id/btnShowToolbar"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="top|end"
+                android:layout_margin="8dp"
+                android:alpha="0.85"
+                android:background="@drawable/bg_url_bar"
+                android:clickable="true"
+                android:contentDescription="@string/show_toolbar"
+                android:elevation="6dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="▼"
+                android:textColor="@color/pivot_on_surface"
+                android:textSize="14sp"
+                android:visibility="gone" />
 
             <!-- In-layout Overflow Menu overlay -->
             <FrameLayout
@@ -183,6 +192,15 @@
                             android:text="↻"
                             android:textSize="16sp" />
                     </LinearLayout>
+
+                    <Button
+                        android:id="@+id/menuHideToolbar"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:gravity="start|center_vertical"
+                        android:text="@string/hide_toolbar"
+                        android:textColor="@color/pivot_on_surface" />
 
                     <Button
                         android:id="@+id/menuRotateCcw"

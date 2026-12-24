@@ -24,7 +24,6 @@ class TabManager(
         fun onPageProgress(progress: Int)
         fun onPageMetaUpdated(url: String, title: String, isLoading: Boolean)
         fun onPageVisited(url: String, title: String)
-        fun onScrollDelta(dx: Int, dy: Int, scrollY: Int)
         fun onShowFullscreenView(view: View, callback: WebChromeClient.CustomViewCallback)
         fun onHideFullscreenView()
     }
@@ -199,12 +198,6 @@ class TabManager(
             val accept = privacyPrefs.acceptCookies
             cookieManager.setAcceptCookie(accept)
             cookieManager.setAcceptThirdPartyCookies(this, accept && privacyPrefs.acceptThirdPartyCookies)
-
-            onScrollDeltaListener = { dx, dy, scrollY ->
-                if (activeTabId == tabId) {
-                    callbacks.onScrollDelta(dx, dy, scrollY)
-                }
-            }
 
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(

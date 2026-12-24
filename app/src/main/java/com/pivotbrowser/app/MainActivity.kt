@@ -100,7 +100,6 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         val surfaceColor = ContextCompat.getColor(this, R.color.pivot_surface)
         binding.rootContainer.setBackgroundColor(surfaceColor)
         binding.browserRoot.setBackgroundColor(surfaceColor)
-        binding.appBarLayout.setBackgroundColor(surfaceColor)
         binding.toolbarContainer.setBackgroundColor(surfaceColor)
         binding.tabSwitcherOverlay.setBackgroundColor(surfaceColor)
         binding.historyOverlay.setBackgroundColor(surfaceColor)
@@ -139,10 +138,9 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     }
 
     private fun setupToolbar() {
-        binding.urlInput.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) {
-                binding.appBarLayout.setExpanded(true, true)
-            }
+        binding.btnShowToolbar.setOnClickListener {
+            binding.toolbarContainer.visibility = View.VISIBLE
+            binding.btnShowToolbar.visibility = View.GONE
         }
 
         binding.urlInput.setOnEditorActionListener { v, actionId, _ ->
@@ -194,6 +192,12 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         binding.menuReload.setOnClickListener {
             val webView = tabManager.activeWebView()
             if (isCurrentPageLoading) webView?.stopLoading() else webView?.reload()
+            binding.overflowOverlay.visibility = View.GONE
+        }
+
+        binding.menuHideToolbar.setOnClickListener {
+            binding.toolbarContainer.visibility = View.GONE
+            binding.btnShowToolbar.visibility = View.VISIBLE
             binding.overflowOverlay.visibility = View.GONE
         }
 
@@ -440,7 +444,6 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         if (!binding.urlInput.hasFocus()) {
             binding.urlInput.setText(tab.url)
         }
-        binding.appBarLayout.setExpanded(true, true)
     }
 
     override fun onTabListChanged(tabs: List<TabRecord>, activeTabId: String?) {
@@ -472,10 +475,6 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         HistoryStorage.save(prefs, historyEntries)
     }
 
-    override fun onScrollDelta(dx: Int, dy: Int, scrollY: Int) {
-        // Handled natively by CoordinatorLayout + AppBarLayout nested scrolling.
-    }
-
     override fun onShowFullscreenView(view: View, callback: WebChromeClient.CustomViewCallback) {
         if (customFullscreenView != null) {
             callback.onCustomViewHidden()
@@ -483,7 +482,8 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         }
         customFullscreenView = view
         customViewCallback = callback
-        binding.appBarLayout.visibility = View.GONE
+        binding.toolbarContainer.visibility = View.GONE
+        binding.btnShowToolbar.visibility = View.GONE
         binding.fullscreenContainer.removeAllViews()
         binding.fullscreenContainer.addView(
             view,
@@ -499,7 +499,8 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         val view = customFullscreenView ?: return
         binding.fullscreenContainer.removeView(view)
         binding.fullscreenContainer.visibility = View.GONE
-        binding.appBarLayout.visibility = View.VISIBLE
+        binding.toolbarContainer.visibility = View.VISIBLE
+        binding.btnShowToolbar.visibility = View.GONE
         customFullscreenView = null
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
