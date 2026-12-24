@@ -77,5 +77,16 @@ class RotatableLayout @JvmOverloads constructor(
         child.pivotX = pivot.x
         child.pivotY = pivot.y
         child.rotation = rotationAngle.degrees.toFloat()
+
+        // Isolate rotated WebView in a GPU hardware layer so Chromium draws at 0° into an FBO
+        // and the Android compositor rotates the resulting texture cleanly at 90°/180°/270°.
+        val desiredLayerType = if (rotationAngle == RotationAngle.DEG_0) {
+            LAYER_TYPE_NONE
+        } else {
+            LAYER_TYPE_HARDWARE
+        }
+        if (child.layerType != desiredLayerType) {
+            child.setLayerType(desiredLayerType, null)
+        }
     }
 }
