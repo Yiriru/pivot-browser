@@ -36,6 +36,7 @@ import com.pivotbrowser.app.browser.TabRecord
 import com.pivotbrowser.app.browser.UrlUtils
 import com.pivotbrowser.app.databinding.ActivityMainBinding
 import com.pivotbrowser.app.rotation.RotationAngle
+import com.pivotbrowser.app.rotation.RotationMath
 import com.pivotbrowser.app.rotation.RotationPreferences
 import java.util.UUID
 
@@ -83,6 +84,9 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
 
         historyEntries = HistoryStorage.load(prefs)
         tabManager = TabManager(this, prefs, privacyPrefs, this)
+        binding.rotatableLayout.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            tabManager.activeWebView()?.let(::updateWebViewLayer)
+        }
         tabManager.applyCookiePolicyToAll()
         tabManager.restoreOrCreateDefault()
         applyUiTheme(isDarkUi)
@@ -523,6 +527,17 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     }
 
     // TabManager.Callbacks
+
+    private fun updateWebViewLayer(webView: PivotWebView) {
+        val layout = binding.rotatableLayout
+        // In a landscape window Chromium can stop painting at the physical window
+        // height during a fling. Rasterize the tall viewport before rotating it.
+        val software = RotationMath.needsSoftwareRendering(
+            layout.rotationAngle, webView.height, layout.height
+        )
+        val layer = if (software) View.LAYER_TYPE_SOFTWARE else View.LAYER_TYPE_NONE
+        if (webView.layerType != layer) webView.setLayerType(layer, null)
+    }
 
     override fun onActiveTabChanged(tab: TabRecord, webView: PivotWebView) {
         binding.webViewContainer.removeAllViews()

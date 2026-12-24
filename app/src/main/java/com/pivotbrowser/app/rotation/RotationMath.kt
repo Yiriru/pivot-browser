@@ -7,6 +7,9 @@ data class LayoutRect(val left: Int, val top: Int, val right: Int, val bottom: I
 data class Pivot(val x: Float, val y: Float)
 
 object RotationMath {
+    fun needsSoftwareRendering(angle: RotationAngle, viewportHeight: Int, windowHeight: Int) =
+        angle.isSwapped && windowHeight > 0 && viewportHeight > windowHeight
+
     fun computeChildSize(
         parentWidth: Int,
         parentHeight: Int,
