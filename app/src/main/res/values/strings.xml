@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pivot Browser</string>
+    <string name="url_hint">Search or enter URL</string>
+    <string name="rotate_cw">Rotate 90° CW</string>
+    <string name="rotate_ccw">Rotate 90° CCW</string>
+    <string name="tabs">Tabs</string>
+    <string name="more_options">More options</string>
+    <string name="back">Back</string>
+    <string name="forward">Forward</string>
+    <string name="reload">Reload</string>
+    <string name="stop">Stop</string>
+    <string name="desktop_site">Desktop site</string>
+    <string name="new_tab">New tab</string>
+    <string name="new_window">New window</string>
+    <string name="close_tab">Close tab</string>
+    <string name="choose_rotation">Rotation angle</string>
+    <string name="angle_0">0°</string>
+    <string name="angle_90">90°</string>
+    <string name="angle_180">180°</string>
+    <string name="angle_270">270°</string>
+    <string name="close">Close</string>
+</resources>

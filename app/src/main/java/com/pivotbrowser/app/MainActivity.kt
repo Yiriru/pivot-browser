@@ -1,0 +1,398 @@
+package com.pivotbrowser.app
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.webkit.WebChromeClient
+import android.widget.ImageButton
+import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.pivotbrowser.app.browser.PivotWebView
+import com.pivotbrowser.app.browser.TabManager
+import com.pivotbrowser.app.browser.TabRecord
+import com.pivotbrowser.app.browser.UrlUtils
+import com.pivotbrowser.app.databinding.ActivityMainBinding
+import com.pivotbrowser.app.rotation.RotationAngle
+import com.pivotbrowser.app.rotation.RotationPreferences
+import com.pivotbrowser.app.ui.ToolbarScrollController
+
+class MainActivity : AppCompatActivity(), TabManager.Callbacks {
+
+    private lateinit var binding: ActivityMainBinding
+    private lateinit var rotationPrefs: RotationPreferences
+    private lateinit var tabManager: TabManager
+    private lateinit var toolbarController: ToolbarScrollController
+    private lateinit var tabAdapter: TabAdapter
+
+    private var customFullscreenView: View? = null
+    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+    private var isCurrentPageLoading: Boolean = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        rotationPrefs = RotationPreferences(this)
+        val initialAngle = if (savedInstanceState != null && savedInstanceState.containsKey(KEY_WINDOW_ROTATION)) {
+            RotationAngle.fromDegrees(savedInstanceState.getInt(KEY_WINDOW_ROTATION))
+        } else {
+            rotationPrefs.loadAngle()
+        }
+        binding.rotatableLayout.rotationAngle = initialAngle
+
+        val toolbarHeightPx = (48f * resources.displayMetrics.density)
+        toolbarController = ToolbarScrollController(toolbarHeightPx)
+        binding.webViewContainer.setPadding(0, toolbarHeightPx.toInt(), 0, 0)
+
+        setupWindowInsets()
+        setupToolbar()
+        setupOverlays()
+        setupBackNavigation()
+
+        val prefs = getSharedPreferences(RotationPreferences.PREFS_NAME, Context.MODE_PRIVATE)
+        tabManager = TabManager(this, prefs, this)
+        tabManager.restoreOrCreateDefault()
+
+        val incomingUrl = intent?.dataString
+        if (savedInstanceState == null && !incomingUrl.isNullOrBlank()) {
+            tabManager.createTab(incomingUrl, select = true)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_WINDOW_ROTATION, binding.rotatableLayout.rotationAngle.degrees)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        tabManager.persist()
+    }
+
+    override fun onDestroy() {
+        tabManager.destroyAll()
+        super.onDestroy()
+    }
+
+    private fun setupWindowInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(binding.rootContainer) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            binding.rotatableLayout.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+    }
+
+    private fun setupToolbar() {
+        binding.urlInput.setOnFocusChangeListener { _, hasFocus ->
+            toolbarController.isPinned = hasFocus
+            if (hasFocus) {
+                applyToolbarOffset(toolbarController.reveal())
+            }
+        }
+
+        binding.urlInput.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
+                val targetUrl = UrlUtils.normalizeInput(v.text.toString())
+                tabManager.activeWebView()?.loadUrl(targetUrl)
+                v.clearFocus()
+                hideKeyboard(v)
+                true
+            } else {
+                false
+            }
+        }
+
+        binding.btnRotate.setOnClickListener {
+            setRotationAngle(binding.rotatableLayout.rotationAngle.rotateCw())
+        }
+
+        binding.btnRotate.setOnLongClickListener {
+            binding.anglePickerOverlay.visibility = View.VISIBLE
+            true
+        }
+
+        binding.btnTabs.setOnClickListener {
+            binding.tabSwitcherOverlay.visibility = View.VISIBLE
+        }
+
+        binding.btnOverflow.setOnClickListener {
+            refreshOverflowMenuState()
+            binding.overflowOverlay.visibility = View.VISIBLE
+        }
+    }
+
+    private fun setupOverlays() {
+        binding.overflowOverlay.setOnClickListener {
+            binding.overflowOverlay.visibility = View.GONE
+        }
+
+        binding.menuBack.setOnClickListener {
+            tabManager.activeWebView()?.let { if (it.canGoBack()) it.goBack() }
+            binding.overflowOverlay.visibility = View.GONE
+        }
+
+        binding.menuForward.setOnClickListener {
+            tabManager.activeWebView()?.let { if (it.canGoForward()) it.goForward() }
+            binding.overflowOverlay.visibility = View.GONE
+        }
+
+        binding.menuReload.setOnClickListener {
+            val webView = tabManager.activeWebView()
+            if (isCurrentPageLoading) webView?.stopLoading() else webView?.reload()
+            binding.overflowOverlay.visibility = View.GONE
+        }
+
+        binding.menuRotateCcw.setOnClickListener {
+            setRotationAngle(binding.rotatableLayout.rotationAngle.rotateCcw())
+            binding.overflowOverlay.visibility = View.GONE
+        }
+
+        binding.menuDesktopSite.setOnClickListener {
+            tabManager.toggleDesktopMode()
+            binding.overflowOverlay.visibility = View.GONE
+        }
+
+        binding.menuNewTab.setOnClickListener {
+            tabManager.createTab(UrlUtils.DEFAULT_HOME_URL, select = true)
+            binding.overflowOverlay.visibility = View.GONE
+        }
+
+        binding.menuNewWindow.setOnClickListener {
+            val newWindowIntent = Intent(this, MainActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_DOCUMENT or
+                        Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
+                        Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
+                )
+            }
+            startActivity(newWindowIntent)
+            binding.overflowOverlay.visibility = View.GONE
+        }
+
+        binding.menuCloseTab.setOnClickListener {
+            tabManager.activeTab()?.let { tabManager.closeTab(it.id) }
+            binding.overflowOverlay.visibility = View.GONE
+        }
+
+        binding.anglePickerOverlay.setOnClickListener {
+            binding.anglePickerOverlay.visibility = View.GONE
+        }
+        binding.angle0.setOnClickListener { pickAngle(RotationAngle.DEG_0) }
+        binding.angle90.setOnClickListener { pickAngle(RotationAngle.DEG_90) }
+        binding.angle180.setOnClickListener { pickAngle(RotationAngle.DEG_180) }
+        binding.angle270.setOnClickListener { pickAngle(RotationAngle.DEG_270) }
+
+        tabAdapter = TabAdapter(
+            onSelect = { tab ->
+                tabManager.selectTab(tab.id)
+                binding.tabSwitcherOverlay.visibility = View.GONE
+            },
+            onClose = { tab ->
+                tabManager.closeTab(tab.id)
+            }
+        )
+        binding.tabRecyclerView.layoutManager = LinearLayoutManager(this)
+        binding.tabRecyclerView.adapter = tabAdapter
+
+        binding.btnTabSwitcherNew.setOnClickListener {
+            tabManager.createTab(UrlUtils.DEFAULT_HOME_URL, select = true)
+            binding.tabSwitcherOverlay.visibility = View.GONE
+        }
+        binding.btnTabSwitcherClose.setOnClickListener {
+            binding.tabSwitcherOverlay.visibility = View.GONE
+        }
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    binding.anglePickerOverlay.visibility == View.VISIBLE -> {
+                        binding.anglePickerOverlay.visibility = View.GONE
+                    }
+                    binding.overflowOverlay.visibility == View.VISIBLE -> {
+                        binding.overflowOverlay.visibility = View.GONE
+                    }
+                    binding.tabSwitcherOverlay.visibility == View.VISIBLE -> {
+                        binding.tabSwitcherOverlay.visibility = View.GONE
+                    }
+                    customFullscreenView != null -> {
+                        onHideFullscreenView()
+                    }
+                    tabManager.activeWebView()?.canGoBack() == true -> {
+                        tabManager.activeWebView()?.goBack()
+                    }
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        })
+    }
+
+    private fun setRotationAngle(angle: RotationAngle) {
+        binding.rotatableLayout.rotationAngle = angle
+        rotationPrefs.saveAngle(angle)
+    }
+
+    private fun pickAngle(angle: RotationAngle) {
+        setRotationAngle(angle)
+        binding.anglePickerOverlay.visibility = View.GONE
+    }
+
+    private fun refreshOverflowMenuState() {
+        val webView = tabManager.activeWebView()
+        binding.menuBack.isEnabled = webView?.canGoBack() == true
+        binding.menuForward.isEnabled = webView?.canGoForward() == true
+        binding.menuReload.text = if (isCurrentPageLoading) "✕" else "↻"
+
+        val isDesktop = tabManager.activeTab()?.isDesktopMode == true
+        binding.menuDesktopSite.text = if (isDesktop) {
+            "✓ ${getString(R.string.desktop_site)}"
+        } else {
+            getString(R.string.desktop_site)
+        }
+    }
+
+    private fun applyToolbarOffset(offsetPx: Float) {
+        binding.toolbarContainer.translationY = offsetPx
+        val topPadding = (toolbarHeightPx() + offsetPx).toInt().coerceAtLeast(0)
+        binding.webViewContainer.setPadding(0, topPadding, 0, 0)
+    }
+
+    private fun toolbarHeightPx(): Float = 48f * resources.displayMetrics.density
+
+    private fun hideKeyboard(view: View) {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(view.windowToken, 0)
+    }
+
+    // TabManager.Callbacks
+
+    override fun onActiveTabChanged(tab: TabRecord, webView: PivotWebView) {
+        binding.webViewContainer.removeAllViews()
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        binding.webViewContainer.addView(
+            webView,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        if (!binding.urlInput.hasFocus()) {
+            binding.urlInput.setText(tab.url)
+        }
+        applyToolbarOffset(toolbarController.reveal())
+    }
+
+    override fun onTabListChanged(tabs: List<TabRecord>, activeTabId: String?) {
+        binding.txtTabCount.text = tabs.size.toString()
+        tabAdapter.submitList(tabs)
+    }
+
+    override fun onPageProgress(progress: Int) {
+        binding.progressBar.progress = progress
+        binding.progressBar.visibility = if (progress in 1..99) View.VISIBLE else View.GONE
+    }
+
+    override fun onPageMetaUpdated(url: String, title: String, isLoading: Boolean) {
+        isCurrentPageLoading = isLoading
+        if (!binding.urlInput.hasFocus() && url.isNotBlank()) {
+            binding.urlInput.setText(url)
+        }
+    }
+
+    override fun onScrollDelta(dx: Int, dy: Int, scrollY: Int) {
+        applyToolbarOffset(toolbarController.onScroll(dy, scrollY))
+    }
+
+    override fun onShowFullscreenView(view: View, callback: WebChromeClient.CustomViewCallback) {
+        if (customFullscreenView != null) {
+            callback.onCustomViewHidden()
+            return
+        }
+        customFullscreenView = view
+        customViewCallback = callback
+        binding.toolbarContainer.visibility = View.GONE
+        binding.fullscreenContainer.removeAllViews()
+        binding.fullscreenContainer.addView(
+            view,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        binding.fullscreenContainer.visibility = View.VISIBLE
+    }
+
+    override fun onHideFullscreenView() {
+        val view = customFullscreenView ?: return
+        binding.fullscreenContainer.removeView(view)
+        binding.fullscreenContainer.visibility = View.GONE
+        binding.toolbarContainer.visibility = View.VISIBLE
+        customFullscreenView = null
+        customViewCallback?.onCustomViewHidden()
+        customViewCallback = null
+    }
+
+    private class TabAdapter(
+        private val onSelect: (TabRecord) -> Unit,
+        private val onClose: (TabRecord) -> Unit
+    ) : RecyclerView.Adapter<TabAdapter.TabViewHolder>() {
+
+        private var items: List<TabRecord> = emptyList()
+
+        fun submitList(newItems: List<TabRecord>) {
+            items = newItems
+            notifyDataSetChanged()
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TabViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_tab, parent, false)
+            return TabViewHolder(view)
+        }
+
+        override fun onBindViewHolder(holder: TabViewHolder, position: Int) {
+            holder.bind(items[position], onSelect, onClose)
+        }
+
+        override fun getItemCount(): Int = items.size
+
+        class TabViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            private val titleView: TextView = itemView.findViewById(R.id.tabTitle)
+            private val urlView: TextView = itemView.findViewById(R.id.tabUrl)
+            private val closeBtn: ImageButton = itemView.findViewById(R.id.btnCloseTabItem)
+
+            fun bind(
+                tab: TabRecord,
+                onSelect: (TabRecord) -> Unit,
+                onClose: (TabRecord) -> Unit
+            ) {
+                titleView.text = UrlUtils.displayTitle(tab.title, tab.url)
+                urlView.text = tab.url
+                itemView.setOnClickListener { onSelect(tab) }
+                closeBtn.setOnClickListener { onClose(tab) }
+            }
+        }
+    }
+
+    companion object {
+        private const val KEY_WINDOW_ROTATION = "window_rotation_degrees"
+    }
+}

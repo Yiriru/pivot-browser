@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pivot_primary">#2563EB</color>
+    <color name="pivot_on_primary">#FFFFFF</color>
+    <color name="pivot_surface">#FFFFFF</color>
+    <color name="pivot_surface_variant">#F1F5F9</color>
+    <color name="pivot_on_surface">#0F172A</color>
+    <color name="pivot_on_surface_variant">#475569</color>
+    <color name="pivot_outline">#CBD5E1</color>
+    <color name="pivot_scrim">#80000000</color>
+    <color name="pivot_icon_bg">#2563EB</color>
+    <color name="pivot_black">#000000</color>
+</resources>
