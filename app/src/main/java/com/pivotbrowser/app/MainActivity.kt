@@ -2,13 +2,16 @@ package com.pivotbrowser.app
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebStorage
 import android.widget.ImageButton
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
@@ -18,7 +21,10 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.pivotbrowser.app.browser.HistoryEntry
+import com.pivotbrowser.app.browser.HistoryStorage
 import com.pivotbrowser.app.browser.PivotWebView
+import com.pivotbrowser.app.browser.PrivacyPreferences
 import com.pivotbrowser.app.browser.TabManager
 import com.pivotbrowser.app.browser.TabRecord
 import com.pivotbrowser.app.browser.UrlUtils
@@ -26,15 +32,20 @@ import com.pivotbrowser.app.databinding.ActivityMainBinding
 import com.pivotbrowser.app.rotation.RotationAngle
 import com.pivotbrowser.app.rotation.RotationPreferences
 import com.pivotbrowser.app.ui.ToolbarScrollController
+import java.util.UUID
 
 class MainActivity : AppCompatActivity(), TabManager.Callbacks {
 
     private lateinit var binding: ActivityMainBinding
+    private lateinit var prefs: SharedPreferences
     private lateinit var rotationPrefs: RotationPreferences
+    private lateinit var privacyPrefs: PrivacyPreferences
     private lateinit var tabManager: TabManager
     private lateinit var toolbarController: ToolbarScrollController
     private lateinit var tabAdapter: TabAdapter
+    private lateinit var historyAdapter: HistoryAdapter
 
+    private var historyEntries: List<HistoryEntry> = emptyList()
     private var customFullscreenView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var isCurrentPageLoading: Boolean = false
@@ -56,15 +67,17 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
 
         val toolbarHeightPx = (48f * resources.displayMetrics.density)
         toolbarController = ToolbarScrollController(toolbarHeightPx)
-        binding.webViewContainer.setPadding(0, toolbarHeightPx.toInt(), 0, 0)
 
         setupWindowInsets()
         setupToolbar()
         setupOverlays()
         setupBackNavigation()
 
-        val prefs = getSharedPreferences(RotationPreferences.PREFS_NAME, Context.MODE_PRIVATE)
-        tabManager = TabManager(this, prefs, this)
+        prefs = getSharedPreferences(RotationPreferences.PREFS_NAME, Context.MODE_PRIVATE)
+        privacyPrefs = PrivacyPreferences(prefs)
+        historyEntries = HistoryStorage.load(prefs)
+        tabManager = TabManager(this, prefs, privacyPrefs, this)
+        tabManager.applyCookiePolicyToAll()
         tabManager.restoreOrCreateDefault()
 
         val incomingUrl = intent?.dataString
@@ -81,6 +94,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     override fun onPause() {
         super.onPause()
         tabManager.persist()
+        CookieManager.getInstance().flush()
     }
 
     override fun onDestroy() {
@@ -166,6 +180,19 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
             binding.overflowOverlay.visibility = View.GONE
         }
 
+        binding.menuHistory.setOnClickListener {
+            binding.overflowOverlay.visibility = View.GONE
+            refreshHistoryUi()
+            binding.historyOverlay.visibility = View.VISIBLE
+        }
+
+        binding.menuPrivacy.setOnClickListener {
+            binding.overflowOverlay.visibility = View.GONE
+            syncPrivacyUi()
+            binding.txtPrivacyStatus.visibility = View.GONE
+            binding.privacyOverlay.visibility = View.VISIBLE
+        }
+
         binding.menuNewTab.setOnClickListener {
             tabManager.createTab(UrlUtils.DEFAULT_HOME_URL, select = true)
             binding.overflowOverlay.visibility = View.GONE
@@ -215,6 +242,63 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         binding.btnTabSwitcherClose.setOnClickListener {
             binding.tabSwitcherOverlay.visibility = View.GONE
         }
+
+        historyAdapter = HistoryAdapter(
+            onOpen = { entry ->
+                tabManager.activeWebView()?.loadUrl(entry.url)
+                binding.historyOverlay.visibility = View.GONE
+            },
+            onDelete = { entry ->
+                historyEntries = HistoryStorage.removeEntry(historyEntries, entry.id)
+                HistoryStorage.save(prefs, historyEntries)
+                refreshHistoryUi()
+            }
+        )
+        binding.historyRecyclerView.layoutManager = LinearLayoutManager(this)
+        binding.historyRecyclerView.adapter = historyAdapter
+
+        binding.btnClearHistory.setOnClickListener {
+            clearHistoryData()
+            refreshHistoryUi()
+        }
+        binding.btnHistoryClose.setOnClickListener {
+            binding.historyOverlay.visibility = View.GONE
+        }
+
+        binding.btnPrivacyClose.setOnClickListener {
+            binding.privacyOverlay.visibility = View.GONE
+        }
+        binding.switchAcceptCookies.setOnCheckedChangeListener { _, isChecked ->
+            privacyPrefs.acceptCookies = isChecked
+            binding.switchThirdPartyCookies.isEnabled = isChecked
+            tabManager.applyCookiePolicyToAll()
+        }
+        binding.switchThirdPartyCookies.setOnCheckedChangeListener { _, isChecked ->
+            privacyPrefs.acceptThirdPartyCookies = isChecked
+            tabManager.applyCookiePolicyToAll()
+        }
+        binding.switchSaveHistory.setOnCheckedChangeListener { _, isChecked ->
+            privacyPrefs.saveHistory = isChecked
+        }
+
+        binding.btnPrivacyClearCookies.setOnClickListener {
+            clearCookiesData()
+            showPrivacyStatus(R.string.cleared_cookies)
+        }
+        binding.btnPrivacyClearCache.setOnClickListener {
+            clearCacheData()
+            showPrivacyStatus(R.string.cleared_cache)
+        }
+        binding.btnPrivacyClearHistory.setOnClickListener {
+            clearHistoryData()
+            showPrivacyStatus(R.string.cleared_history)
+        }
+        binding.btnPrivacyClearAll.setOnClickListener {
+            clearCookiesData()
+            clearCacheData()
+            clearHistoryData()
+            showPrivacyStatus(R.string.cleared_all)
+        }
     }
 
     private fun setupBackNavigation() {
@@ -229,6 +313,12 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
                     }
                     binding.tabSwitcherOverlay.visibility == View.VISIBLE -> {
                         binding.tabSwitcherOverlay.visibility = View.GONE
+                    }
+                    binding.historyOverlay.visibility == View.VISIBLE -> {
+                        binding.historyOverlay.visibility = View.GONE
+                    }
+                    binding.privacyOverlay.visibility == View.VISIBLE -> {
+                        binding.privacyOverlay.visibility = View.GONE
                     }
                     customFullscreenView != null -> {
                         onHideFullscreenView()
@@ -271,11 +361,41 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
 
     private fun applyToolbarOffset(offsetPx: Float) {
         binding.toolbarContainer.translationY = offsetPx
-        val topPadding = (toolbarHeightPx() + offsetPx).toInt().coerceAtLeast(0)
-        binding.webViewContainer.setPadding(0, topPadding, 0, 0)
     }
 
-    private fun toolbarHeightPx(): Float = 48f * resources.displayMetrics.density
+    private fun refreshHistoryUi() {
+        historyAdapter.submitList(historyEntries)
+        binding.txtHistoryEmpty.visibility = if (historyEntries.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun syncPrivacyUi() {
+        val accept = privacyPrefs.acceptCookies
+        binding.switchAcceptCookies.isChecked = accept
+        binding.switchThirdPartyCookies.isChecked = privacyPrefs.acceptThirdPartyCookies
+        binding.switchThirdPartyCookies.isEnabled = accept
+        binding.switchSaveHistory.isChecked = privacyPrefs.saveHistory
+    }
+
+    private fun clearCookiesData() {
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+    }
+
+    private fun clearCacheData() {
+        WebStorage.getInstance().deleteAllData()
+        tabManager.clearWebViewCaches()
+    }
+
+    private fun clearHistoryData() {
+        historyEntries = emptyList()
+        HistoryStorage.clear(prefs)
+        tabManager.clearWebViewHistories()
+    }
+
+    private fun showPrivacyStatus(messageResId: Int) {
+        binding.txtPrivacyStatus.setText(messageResId)
+        binding.txtPrivacyStatus.visibility = View.VISIBLE
+    }
 
     private fun hideKeyboard(view: View) {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -315,6 +435,18 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         if (!binding.urlInput.hasFocus() && url.isNotBlank()) {
             binding.urlInput.setText(url)
         }
+    }
+
+    override fun onPageVisited(url: String, title: String) {
+        if (!privacyPrefs.saveHistory) return
+        historyEntries = HistoryStorage.recordVisit(
+            existing = historyEntries,
+            url = url,
+            title = title,
+            timestampMs = System.currentTimeMillis(),
+            id = UUID.randomUUID().toString()
+        )
+        HistoryStorage.save(prefs, historyEntries)
     }
 
     override fun onScrollDelta(dx: Int, dy: Int, scrollY: Int) {
@@ -388,6 +520,48 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
                 urlView.text = tab.url
                 itemView.setOnClickListener { onSelect(tab) }
                 closeBtn.setOnClickListener { onClose(tab) }
+            }
+        }
+    }
+
+    private class HistoryAdapter(
+        private val onOpen: (HistoryEntry) -> Unit,
+        private val onDelete: (HistoryEntry) -> Unit
+    ) : RecyclerView.Adapter<HistoryAdapter.HistoryViewHolder>() {
+
+        private var items: List<HistoryEntry> = emptyList()
+
+        fun submitList(newItems: List<HistoryEntry>) {
+            items = newItems
+            notifyDataSetChanged()
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): HistoryViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_tab, parent, false)
+            return HistoryViewHolder(view)
+        }
+
+        override fun onBindViewHolder(holder: HistoryViewHolder, position: Int) {
+            holder.bind(items[position], onOpen, onDelete)
+        }
+
+        override fun getItemCount(): Int = items.size
+
+        class HistoryViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            private val titleView: TextView = itemView.findViewById(R.id.tabTitle)
+            private val urlView: TextView = itemView.findViewById(R.id.tabUrl)
+            private val deleteBtn: ImageButton = itemView.findViewById(R.id.btnCloseTabItem)
+
+            fun bind(
+                entry: HistoryEntry,
+                onOpen: (HistoryEntry) -> Unit,
+                onDelete: (HistoryEntry) -> Unit
+            ) {
+                titleView.text = UrlUtils.displayTitle(entry.title, entry.url)
+                urlView.text = entry.url
+                itemView.setOnClickListener { onOpen(entry) }
+                deleteBtn.setOnClickListener { onDelete(entry) }
             }
         }
     }

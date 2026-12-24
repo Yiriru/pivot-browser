@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.view.View
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -13,6 +14,7 @@ import java.util.UUID
 class TabManager(
     private val context: Context,
     private val prefs: SharedPreferences,
+    private val privacyPrefs: PrivacyPreferences,
     private val callbacks: Callbacks
 ) {
     interface Callbacks {
@@ -20,6 +22,7 @@ class TabManager(
         fun onTabListChanged(tabs: List<TabRecord>, activeTabId: String?)
         fun onPageProgress(progress: Int)
         fun onPageMetaUpdated(url: String, title: String, isLoading: Boolean)
+        fun onPageVisited(url: String, title: String)
         fun onScrollDelta(dx: Int, dy: Int, scrollY: Int)
         fun onShowFullscreenView(view: View, callback: WebChromeClient.CustomViewCallback)
         fun onHideFullscreenView()
@@ -141,6 +144,24 @@ class TabManager(
         TabStorage.save(prefs, TabSession(tabs.toList(), activeTabId))
     }
 
+    fun applyCookiePolicyToAll() {
+        val accept = privacyPrefs.acceptCookies
+        val thirdParty = accept && privacyPrefs.acceptThirdPartyCookies
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.setAcceptCookie(accept)
+        webViews.values.forEach { webView ->
+            cookieManager.setAcceptThirdPartyCookies(webView, thirdParty)
+        }
+    }
+
+    fun clearWebViewCaches() {
+        webViews.values.forEach { it.clearCache(true) }
+    }
+
+    fun clearWebViewHistories() {
+        webViews.values.forEach { it.clearHistory() }
+    }
+
     fun destroyAll() {
         webViews.values.forEach { webView ->
             webView.stopLoading()
@@ -166,6 +187,10 @@ class TabManager(
         val tabId = record.id
         return PivotWebView(context).apply {
             applyBrowserSettings(record.isDesktopMode)
+            val cookieManager = CookieManager.getInstance()
+            val accept = privacyPrefs.acceptCookies
+            cookieManager.setAcceptCookie(accept)
+            cookieManager.setAcceptThirdPartyCookies(this, accept && privacyPrefs.acceptThirdPartyCookies)
 
             onScrollDeltaListener = { dx, dy, scrollY ->
                 if (activeTabId == tabId) {
@@ -193,6 +218,9 @@ class TabManager(
                     val pageTitle = view.title?.takeIf { it.isNotBlank() }
                         ?: UrlUtils.displayTitle(null, url)
                     updateTab(tabId, url = url, title = pageTitle)
+                    if (!url.startsWith("about:", ignoreCase = true)) {
+                        callbacks.onPageVisited(url, pageTitle)
+                    }
                     if (activeTabId == tabId) {
                         callbacks.onPageMetaUpdated(url, pageTitle, false)
                     }

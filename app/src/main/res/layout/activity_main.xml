@@ -183,6 +183,24 @@
                         android:textColor="@color/pivot_on_surface" />
 
                     <Button
+                        android:id="@+id/menuHistory"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:gravity="start|center_vertical"
+                        android:text="@string/history"
+                        android:textColor="@color/pivot_on_surface" />
+
+                    <Button
+                        android:id="@+id/menuPrivacy"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:gravity="start|center_vertical"
+                        android:text="@string/privacy_and_data"
+                        android:textColor="@color/pivot_on_surface" />
+
+                    <Button
                         android:id="@+id/menuNewTab"
                         style="@style/Widget.Material3.Button.TextButton"
                         android:layout_width="match_parent"
@@ -349,6 +367,200 @@
                         android:layout_weight="1"
                         android:clipToPadding="false"
                         android:padding="8dp" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- In-layout History overlay -->
+            <FrameLayout
+                android:id="@+id/historyOverlay"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/pivot_surface"
+                android:clickable="true"
+                android:elevation="10dp"
+                android:focusable="true"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:background="@color/pivot_surface_variant"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="8dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/history"
+                            android:textColor="@color/pivot_on_surface"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnClearHistory"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:text="@string/clear_history" />
+
+                        <ImageButton
+                            android:id="@+id/btnHistoryClose"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/close"
+                            android:src="@drawable/ic_close" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/txtHistoryEmpty"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:padding="24dp"
+                        android:text="@string/no_history"
+                        android:textColor="@color/pivot_on_surface_variant"
+                        android:visibility="gone" />
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/historyRecyclerView"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:clipToPadding="false"
+                        android:padding="8dp" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- In-layout Privacy & Cookies overlay -->
+            <FrameLayout
+                android:id="@+id/privacyOverlay"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/pivot_surface"
+                android:clickable="true"
+                android:elevation="10dp"
+                android:focusable="true"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:background="@color/pivot_surface_variant"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="8dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/privacy_and_data"
+                            android:textColor="@color/pivot_on_surface"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <ImageButton
+                            android:id="@+id/btnPrivacyClose"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/close"
+                            android:src="@drawable/ic_close" />
+                    </LinearLayout>
+
+                    <ScrollView
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="16dp">
+
+                            <androidx.appcompat.widget.SwitchCompat
+                                android:id="@+id/switchAcceptCookies"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/accept_cookies"
+                                android:textColor="@color/pivot_on_surface" />
+
+                            <androidx.appcompat.widget.SwitchCompat
+                                android:id="@+id/switchThirdPartyCookies"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/third_party_cookies"
+                                android:textColor="@color/pivot_on_surface" />
+
+                            <androidx.appcompat.widget.SwitchCompat
+                                android:id="@+id/switchSaveHistory"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/save_history"
+                                android:textColor="@color/pivot_on_surface" />
+
+                            <Button
+                                android:id="@+id/btnPrivacyClearCookies"
+                                style="@style/Widget.Material3.Button.TonalButton"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="16dp"
+                                android:text="@string/clear_cookies" />
+
+                            <Button
+                                android:id="@+id/btnPrivacyClearCache"
+                                style="@style/Widget.Material3.Button.TonalButton"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:text="@string/clear_cache_data" />
+
+                            <Button
+                                android:id="@+id/btnPrivacyClearHistory"
+                                style="@style/Widget.Material3.Button.TonalButton"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:text="@string/clear_history" />
+
+                            <Button
+                                android:id="@+id/btnPrivacyClearAll"
+                                style="@style/Widget.Material3.Button"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:text="@string/clear_all_data" />
+
+                            <TextView
+                                android:id="@+id/txtPrivacyStatus"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:gravity="center"
+                                android:textColor="@color/pivot_on_surface_variant"
+                                android:textSize="13sp"
+                                android:visibility="gone" />
+                        </LinearLayout>
+                    </ScrollView>
                 </LinearLayout>
             </FrameLayout>
 

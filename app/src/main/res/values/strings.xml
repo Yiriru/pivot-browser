@@ -20,4 +20,18 @@
     <string name="angle_180">180°</string>
     <string name="angle_270">270°</string>
     <string name="close">Close</string>
+    <string name="history">History</string>
+    <string name="privacy_and_data">Privacy &amp; data</string>
+    <string name="clear_history">Clear history</string>
+    <string name="no_history">No browsing history yet</string>
+    <string name="accept_cookies">Accept cookies</string>
+    <string name="third_party_cookies">Allow third-party cookies</string>
+    <string name="save_history">Save browsing history</string>
+    <string name="clear_cookies">Clear cookies</string>
+    <string name="clear_cache_data">Clear cache &amp; site data</string>
+    <string name="clear_all_data">Clear all browsing data</string>
+    <string name="cleared_cookies">Cookies cleared</string>
+    <string name="cleared_cache">Cache and site data cleared</string>
+    <string name="cleared_history">History cleared</string>
+    <string name="cleared_all">All browsing data cleared</string>
 </resources>
