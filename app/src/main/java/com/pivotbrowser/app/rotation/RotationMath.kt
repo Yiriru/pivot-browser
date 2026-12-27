@@ -46,4 +46,18 @@ object RotationMath {
     fun computePivot(childWidth: Int, childHeight: Int): Pivot {
         return Pivot(x = childWidth / 2f, y = childHeight / 2f)
     }
+
+    fun computePhysicalAngle(
+        displayRotation: RotationAngle,
+        relativeAngle: RotationAngle
+    ): RotationAngle {
+        return RotationAngle.fromDegrees(displayRotation.degrees + relativeAngle.degrees)
+    }
+
+    fun computeRelativeAngle(
+        physicalAngle: RotationAngle,
+        displayRotation: RotationAngle
+    ): RotationAngle {
+        return RotationAngle.fromDegrees(physicalAngle.degrees - displayRotation.degrees)
+    }
 }

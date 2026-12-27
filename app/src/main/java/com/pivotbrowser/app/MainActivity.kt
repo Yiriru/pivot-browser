@@ -7,8 +7,14 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Display
 import android.view.LayoutInflater
+import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
@@ -36,6 +42,7 @@ import com.pivotbrowser.app.browser.TabRecord
 import com.pivotbrowser.app.browser.UrlUtils
 import com.pivotbrowser.app.databinding.ActivityMainBinding
 import com.pivotbrowser.app.rotation.RotationAngle
+import com.pivotbrowser.app.rotation.RotationMath
 import com.pivotbrowser.app.rotation.RotationPreferences
 import java.util.UUID
 
@@ -48,11 +55,24 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     private lateinit var tabManager: TabManager
     private lateinit var tabAdapter: TabAdapter
     private lateinit var historyAdapter: HistoryAdapter
+    private lateinit var displayManager: DisplayManager
 
+    private var lockedPhysicalAngle: RotationAngle = RotationAngle.DEG_0
+    private var lastDisplayRotation: RotationAngle = RotationAngle.DEG_0
     private var historyEntries: List<HistoryEntry> = emptyList()
     private var customFullscreenView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var isCurrentPageLoading: Boolean = false
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == currentDisplayId()) {
+                syncRotationToDisplay()
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,14 +87,33 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         applyWebNightMode(isDarkUi, privacyPrefs.darkenWebsites)
 
         rotationPrefs = RotationPreferences(this)
-        val initialAngle = if (savedInstanceState != null && savedInstanceState.containsKey(KEY_WINDOW_ROTATION)) {
-            RotationAngle.fromDegrees(savedInstanceState.getInt(KEY_WINDOW_ROTATION))
+        displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        lastDisplayRotation = currentDisplayRotation()
+        val initialAngle = if (
+            savedInstanceState != null &&
+            savedInstanceState.containsKey(KEY_PHYSICAL_ROTATION) &&
+            savedInstanceState.containsKey(KEY_WINDOW_ROTATION)
+        ) {
+            lockedPhysicalAngle = RotationAngle.fromDegrees(savedInstanceState.getInt(KEY_PHYSICAL_ROTATION))
+            if (rotationPrefs.lockPhysicalOrientation) {
+                RotationMath.computeRelativeAngle(lockedPhysicalAngle, lastDisplayRotation)
+            } else {
+                RotationAngle.fromDegrees(savedInstanceState.getInt(KEY_WINDOW_ROTATION))
+            }
         } else {
-            rotationPrefs.loadAngle()
+            val saved = rotationPrefs.loadAngle()
+            if (rotationPrefs.lockPhysicalOrientation) {
+                lockedPhysicalAngle = saved
+                RotationMath.computeRelativeAngle(lockedPhysicalAngle, lastDisplayRotation)
+            } else {
+                lockedPhysicalAngle = RotationMath.computePhysicalAngle(lastDisplayRotation, saved)
+                saved
+            }
         }
         binding.rotatableLayout.rotationAngle = initialAngle
         binding.browserRoot.outlineProvider = ViewOutlineProvider.BOUNDS
         binding.browserRoot.clipToOutline = true
+        displayManager.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
 
         setupWindowInsets()
         setupToolbar()
@@ -96,10 +135,12 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(KEY_WINDOW_ROTATION, binding.rotatableLayout.rotationAngle.degrees)
+        outState.putInt(KEY_PHYSICAL_ROTATION, lockedPhysicalAngle.degrees)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        syncRotationToDisplay()
         val isDarkUi = privacyPrefs.isDarkUiEnabled(
             (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         )
@@ -107,17 +148,62 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         tabManager.applyDarkModeToAll(isDarkUi, privacyPrefs.darkenWebsites)
     }
 
+    override fun onResume() {
+        super.onResume()
+        syncRotationToDisplay()
+    }
+
     override fun onPause() {
         super.onPause()
-        rotationPrefs.saveAngle(binding.rotatableLayout.rotationAngle)
+        val angleToSave = if (rotationPrefs.lockPhysicalOrientation) {
+            lockedPhysicalAngle
+        } else {
+            binding.rotatableLayout.rotationAngle
+        }
+        rotationPrefs.saveAngle(angleToSave)
         tabManager.persist()
         CookieManager.getInstance().flush()
     }
 
     override fun onDestroy() {
+        displayManager.unregisterDisplayListener(displayListener)
         binding.webViewContainer.removeAllViews()
         tabManager.destroyAll()
         super.onDestroy()
+    }
+
+    private fun currentDisplayRotation(): RotationAngle {
+        val rot = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.rotation
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay?.rotation
+        }
+        return when (rot) {
+            Surface.ROTATION_90 -> RotationAngle.DEG_90
+            Surface.ROTATION_180 -> RotationAngle.DEG_180
+            Surface.ROTATION_270 -> RotationAngle.DEG_270
+            else -> RotationAngle.DEG_0
+        }
+    }
+
+    private fun currentDisplayId(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.displayId ?: Display.DEFAULT_DISPLAY
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay?.displayId ?: Display.DEFAULT_DISPLAY
+        }
+    }
+
+    private fun syncRotationToDisplay() {
+        val current = currentDisplayRotation()
+        if (current == lastDisplayRotation) return
+        lastDisplayRotation = current
+        if (rotationPrefs.lockPhysicalOrientation) {
+            binding.rotatableLayout.rotationAngle =
+                RotationMath.computeRelativeAngle(lockedPhysicalAngle, current)
+        }
     }
 
     private fun isSystemDarkMode(): Boolean {
@@ -148,12 +234,18 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
             binding.btnShowToolbar.visibility = View.GONE
         }
 
+        binding.urlInput.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                syncAddressBar()
+            }
+        }
+
         binding.urlInput.setOnEditorActionListener { v, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
-                val targetUrl = UrlUtils.normalizeInput(v.text.toString())
-                tabManager.activeWebView()?.loadUrl(targetUrl)
+                val targetUrl = tabManager.loadUrlInActiveTab(v.text.toString())
                 v.clearFocus()
                 hideKeyboard(v)
+                syncAddressBar(targetUrl, force = true)
                 true
             } else {
                 false
@@ -185,12 +277,22 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         }
 
         binding.menuBack.setOnClickListener {
-            tabManager.activeWebView()?.let { if (it.canGoBack()) it.goBack() }
+            tabManager.activeWebView()?.let { webView ->
+                if (webView.canGoBack()) {
+                    webView.goBack()
+                    webView.post { syncAddressBar(webView.url) }
+                }
+            }
             binding.overflowOverlay.visibility = View.GONE
         }
 
         binding.menuForward.setOnClickListener {
-            tabManager.activeWebView()?.let { if (it.canGoForward()) it.goForward() }
+            tabManager.activeWebView()?.let { webView ->
+                if (webView.canGoForward()) {
+                    webView.goForward()
+                    webView.post { syncAddressBar(webView.url) }
+                }
+            }
             binding.overflowOverlay.visibility = View.GONE
         }
 
@@ -304,6 +406,19 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         binding.btnPrivacyClose.setOnClickListener {
             binding.privacyOverlay.visibility = View.GONE
         }
+        binding.switchLockPhysicalOrientation.setOnCheckedChangeListener { _, isChecked ->
+            rotationPrefs.lockPhysicalOrientation = isChecked
+            lastDisplayRotation = currentDisplayRotation()
+            if (isChecked) {
+                lockedPhysicalAngle = RotationMath.computePhysicalAngle(
+                    lastDisplayRotation,
+                    binding.rotatableLayout.rotationAngle
+                )
+                rotationPrefs.saveAngle(lockedPhysicalAngle)
+            } else {
+                rotationPrefs.saveAngle(binding.rotatableLayout.rotationAngle)
+            }
+        }
         binding.switchDarkUi.setOnCheckedChangeListener { _, isChecked ->
             privacyPrefs.setDarkUiEnabled(isChecked)
             binding.switchDarkenWebsites.isEnabled = isChecked
@@ -373,7 +488,10 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
                         onHideFullscreenView()
                     }
                     tabManager.activeWebView()?.canGoBack() == true -> {
-                        tabManager.activeWebView()?.goBack()
+                        tabManager.activeWebView()?.let { webView ->
+                            webView.goBack()
+                            webView.post { syncAddressBar(webView.url) }
+                        }
                     }
                     else -> {
                         isEnabled = false
@@ -385,8 +503,12 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     }
 
     private fun setRotationAngle(angle: RotationAngle) {
+        lastDisplayRotation = currentDisplayRotation()
         binding.rotatableLayout.rotationAngle = angle
-        rotationPrefs.saveAngle(angle)
+        lockedPhysicalAngle = RotationMath.computePhysicalAngle(lastDisplayRotation, angle)
+        rotationPrefs.saveAngle(
+            if (rotationPrefs.lockPhysicalOrientation) lockedPhysicalAngle else angle
+        )
     }
 
     private fun pickAngle(angle: RotationAngle) {
@@ -480,6 +602,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         binding.menuNewWindow.setTextColor(onSurface)
         binding.menuCloseTab.setTextColor(onSurface)
 
+        binding.switchLockPhysicalOrientation.setTextColor(onSurface)
         binding.switchDarkUi.setTextColor(onSurface)
         binding.switchDarkenWebsites.setTextColor(onSurface)
         binding.switchAcceptCookies.setTextColor(onSurface)
@@ -488,6 +611,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     }
 
     private fun syncPrivacyUi() {
+        binding.switchLockPhysicalOrientation.isChecked = rotationPrefs.lockPhysicalOrientation
         val isDarkUi = privacyPrefs.isDarkUiEnabled(isSystemDarkMode())
         binding.switchDarkUi.isChecked = isDarkUi
         binding.switchDarkenWebsites.isChecked = privacyPrefs.darkenWebsites
@@ -526,6 +650,17 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         imm?.hideSoftInputFromWindow(view.windowToken, 0)
     }
 
+    private fun syncAddressBar(url: String? = null, force: Boolean = false) {
+        val resolved = url?.takeIf { it.isNotBlank() }
+            ?: tabManager.activeWebView()?.url?.takeIf { it.isNotBlank() }
+            ?: tabManager.activeTab()?.url
+            ?: return
+        if ((force || !binding.urlInput.hasFocus()) && binding.urlInput.text.toString() != resolved) {
+            binding.urlInput.setText(resolved)
+            binding.urlInput.setSelection(0)
+        }
+    }
+
     // TabManager.Callbacks
 
     override fun onActiveTabChanged(tab: TabRecord, webView: PivotWebView) {
@@ -538,9 +673,11 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
-        if (!binding.urlInput.hasFocus()) {
-            binding.urlInput.setText(tab.url)
+        if (binding.urlInput.hasFocus()) {
+            binding.urlInput.clearFocus()
+            hideKeyboard(binding.urlInput)
         }
+        syncAddressBar(webView.url?.takeIf { it.isNotBlank() } ?: tab.url, force = true)
     }
 
     override fun onTabListChanged(tabs: List<TabRecord>, activeTabId: String?) {
@@ -553,11 +690,11 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         binding.progressBar.visibility = if (progress in 1..99) View.VISIBLE else View.GONE
     }
 
-    override fun onPageMetaUpdated(url: String, title: String, isLoading: Boolean) {
-        isCurrentPageLoading = isLoading
-        if (!binding.urlInput.hasFocus() && url.isNotBlank()) {
-            binding.urlInput.setText(url)
+    override fun onPageMetaUpdated(url: String, title: String, isLoading: Boolean?) {
+        if (isLoading != null) {
+            isCurrentPageLoading = isLoading
         }
+        syncAddressBar(url)
     }
 
     override fun onPageVisited(url: String, title: String) {
@@ -689,5 +826,6 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
 
     companion object {
         private const val KEY_WINDOW_ROTATION = "window_rotation_degrees"
+        private const val KEY_PHYSICAL_ROTATION = "physical_rotation_degrees"
     }
 }

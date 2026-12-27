@@ -23,7 +23,7 @@ class TabManager(
         fun onActiveTabChanged(tab: TabRecord, webView: PivotWebView)
         fun onTabListChanged(tabs: List<TabRecord>, activeTabId: String?)
         fun onPageProgress(progress: Int)
-        fun onPageMetaUpdated(url: String, title: String, isLoading: Boolean)
+        fun onPageMetaUpdated(url: String, title: String, isLoading: Boolean?)
         fun onPageVisited(url: String, title: String)
         fun onShowFullscreenView(view: View, callback: WebChromeClient.CustomViewCallback)
         fun onHideFullscreenView()
@@ -130,6 +130,14 @@ class TabManager(
         return updated.isDesktopMode
     }
 
+    fun loadUrlInActiveTab(rawInput: String): String {
+        val normalized = UrlUtils.normalizeInput(rawInput)
+        val id = activeTabId ?: return normalized
+        updateTab(id, url = normalized)
+        webViews[id]?.loadUrl(normalized)
+        return normalized
+    }
+
     fun activeTab(): TabRecord? {
         val id = activeTabId ?: return null
         return tabs.firstOrNull { it.id == id }
@@ -217,6 +225,29 @@ class TabManager(
                     }
                 }
 
+                override fun onPageCommitVisible(view: WebView, url: String) {
+                    if (url.isNotBlank()) {
+                        updateTab(tabId, url = url)
+                        if (activeTabId == tabId) {
+                            callbacks.onPageMetaUpdated(url, view.title.orEmpty(), null)
+                        }
+                    }
+                }
+
+                override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                    if (url.isNotBlank()) {
+                        updateTab(tabId, url = url)
+                        if (!isReload && !url.startsWith("about:", ignoreCase = true)) {
+                            val pageTitle = view.title?.takeIf { it.isNotBlank() }
+                                ?: UrlUtils.displayTitle(null, url)
+                            callbacks.onPageVisited(url, pageTitle)
+                        }
+                        if (activeTabId == tabId) {
+                            callbacks.onPageMetaUpdated(url, view.title.orEmpty(), null)
+                        }
+                    }
+                }
+
                 override fun onPageFinished(view: WebView, url: String) {
                     val pageTitle = view.title?.takeIf { it.isNotBlank() }
                         ?: UrlUtils.displayTitle(null, url)
@@ -239,9 +270,10 @@ class TabManager(
 
                 override fun onReceivedTitle(view: WebView, title: String?) {
                     if (!title.isNullOrBlank()) {
-                        updateTab(tabId, title = title)
+                        val currentUrl = view.url?.takeIf { it.isNotBlank() }
+                        updateTab(tabId, url = currentUrl, title = title)
                         if (activeTabId == tabId) {
-                            callbacks.onPageMetaUpdated(view.url.orEmpty(), title, false)
+                            callbacks.onPageMetaUpdated(currentUrl.orEmpty(), title, null)
                         }
                     }
                 }

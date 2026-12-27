@@ -16,8 +16,15 @@ class RotationPreferences(context: Context) {
         prefs.edit().putInt(KEY_GLOBAL_ROTATION_DEGREES, angle.degrees).commit()
     }
 
+    var lockPhysicalOrientation: Boolean
+        get() = prefs.getBoolean(KEY_LOCK_PHYSICAL_ORIENTATION, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_LOCK_PHYSICAL_ORIENTATION, value).commit()
+        }
+
     companion object {
         const val PREFS_NAME = "pivot_browser_prefs"
         private const val KEY_GLOBAL_ROTATION_DEGREES = "global_rotation_degrees"
+        private const val KEY_LOCK_PHYSICAL_ORIENTATION = "lock_physical_orientation"
     }
 }

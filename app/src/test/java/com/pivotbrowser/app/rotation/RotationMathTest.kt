@@ -60,4 +60,28 @@ class RotationMathTest {
         assertTrue(RotationAngle.DEG_90.isSwapped)
         assertFalse(RotationAngle.DEG_180.isSwapped)
     }
+
+    @Test
+    fun `counter rotates to lock physical direction across display rotations`() {
+        assertEquals(
+            RotationAngle.DEG_270,
+            RotationMath.computeRelativeAngle(RotationAngle.DEG_0, RotationAngle.DEG_90)
+        )
+        assertEquals(
+            RotationAngle.DEG_0,
+            RotationMath.computeRelativeAngle(RotationAngle.DEG_90, RotationAngle.DEG_90)
+        )
+        // 180-degree landscape flip (90 -> 270) counter-rotates by 180 degrees.
+        val physical = RotationMath.computePhysicalAngle(RotationAngle.DEG_90, RotationAngle.DEG_270)
+        assertEquals(
+            RotationAngle.DEG_90,
+            RotationMath.computeRelativeAngle(physical, RotationAngle.DEG_270)
+        )
+        for (p in RotationAngle.values()) {
+            for (d in RotationAngle.values()) {
+                val rel = RotationMath.computeRelativeAngle(p, d)
+                assertEquals(p, RotationMath.computePhysicalAngle(d, rel))
+            }
+        }
+    }
 }

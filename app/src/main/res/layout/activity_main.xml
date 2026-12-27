@@ -542,6 +542,14 @@
                             android:padding="16dp">
 
                             <androidx.appcompat.widget.SwitchCompat
+                                android:id="@+id/switchLockPhysicalOrientation"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/lock_physical_orientation"
+                                android:textColor="@color/pivot_on_surface" />
+
+                            <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchDarkUi"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
