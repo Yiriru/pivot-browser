@@ -13,7 +13,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Display
+import android.view.KeyEvent
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
@@ -56,6 +58,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     private lateinit var tabAdapter: TabAdapter
     private lateinit var historyAdapter: HistoryAdapter
     private lateinit var displayManager: DisplayManager
+    private lateinit var backCallback: OnBackPressedCallback
 
     private var lockedPhysicalAngle: RotationAngle = RotationAngle.DEG_0
     private var lastDisplayRotation: RotationAngle = RotationAngle.DEG_0
@@ -63,6 +66,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     private var customFullscreenView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var isCurrentPageLoading: Boolean = false
+    private var handledForwardKey: Boolean = false
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = Unit
@@ -124,6 +128,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         tabManager = TabManager(this, prefs, privacyPrefs, this)
         tabManager.applyCookiePolicyToAll()
         tabManager.restoreOrCreateDefault()
+        updateBackCallbackState()
         applyUiTheme(isDarkUi)
 
         val incomingUrl = intent?.dataString
@@ -151,6 +156,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     override fun onResume() {
         super.onResume()
         syncRotationToDisplay()
+        updateBackCallbackState()
     }
 
     override fun onPause() {
@@ -170,6 +176,60 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         binding.webViewContainer.removeAllViews()
         tabManager.destroyAll()
         super.onDestroy()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val noOverlayVisible = !hasVisibleOverlay() && customFullscreenView == null
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_FORWARD,
+            KeyEvent.KEYCODE_NAVIGATE_NEXT -> {
+                if (noOverlayVisible) {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                        handledForwardKey = navigateForward()
+                        if (handledForwardKey) return true
+                    } else if (event.action == KeyEvent.ACTION_UP && handledForwardKey) {
+                        handledForwardKey = false
+                        return true
+                    }
+                }
+            }
+            KeyEvent.KEYCODE_NAVIGATE_PREVIOUS -> {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    if (handleBackAction()) return true
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (event.isAltPressed && !binding.urlInput.hasFocus() &&
+                    event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+                ) {
+                    if (handleBackAction()) return true
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (event.isAltPressed && !binding.urlInput.hasFocus() && noOverlayVisible &&
+                    event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+                ) {
+                    if (navigateForward()) return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS) {
+            when (event.actionButton) {
+                MotionEvent.BUTTON_BACK -> {
+                    if (handleBackAction()) return true
+                }
+                MotionEvent.BUTTON_FORWARD -> {
+                    if (!hasVisibleOverlay() && customFullscreenView == null && navigateForward()) {
+                        return true
+                    }
+                }
+            }
+        }
+        return super.dispatchGenericMotionEvent(event)
     }
 
     private fun currentDisplayRotation(): RotationAngle {
@@ -238,6 +298,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
             if (!hasFocus) {
                 syncAddressBar()
             }
+            updateBackCallbackState()
         }
 
         binding.urlInput.setOnEditorActionListener { v, actionId, _ ->
@@ -257,83 +318,73 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         }
 
         binding.btnRotate.setOnLongClickListener {
-            binding.anglePickerOverlay.visibility = View.VISIBLE
+            setOverlayVisible(binding.anglePickerOverlay, true)
             true
         }
 
         binding.btnTabs.setOnClickListener {
-            binding.tabSwitcherOverlay.visibility = View.VISIBLE
+            setOverlayVisible(binding.tabSwitcherOverlay, true)
         }
 
         binding.btnOverflow.setOnClickListener {
             refreshOverflowMenuState()
-            binding.overflowOverlay.visibility = View.VISIBLE
+            setOverlayVisible(binding.overflowOverlay, true)
         }
     }
 
     private fun setupOverlays() {
         binding.overflowOverlay.setOnClickListener {
-            binding.overflowOverlay.visibility = View.GONE
+            setOverlayVisible(binding.overflowOverlay, false)
         }
 
         binding.menuBack.setOnClickListener {
-            tabManager.activeWebView()?.let { webView ->
-                if (webView.canGoBack()) {
-                    webView.goBack()
-                    webView.post { syncAddressBar(webView.url) }
-                }
-            }
-            binding.overflowOverlay.visibility = View.GONE
+            navigateBack()
+            setOverlayVisible(binding.overflowOverlay, false)
         }
 
         binding.menuForward.setOnClickListener {
-            tabManager.activeWebView()?.let { webView ->
-                if (webView.canGoForward()) {
-                    webView.goForward()
-                    webView.post { syncAddressBar(webView.url) }
-                }
-            }
-            binding.overflowOverlay.visibility = View.GONE
+            navigateForward()
+            setOverlayVisible(binding.overflowOverlay, false)
         }
 
         binding.menuReload.setOnClickListener {
             val webView = tabManager.activeWebView()
             if (isCurrentPageLoading) webView?.stopLoading() else webView?.reload()
-            binding.overflowOverlay.visibility = View.GONE
+            setOverlayVisible(binding.overflowOverlay, false)
         }
 
         binding.menuHideToolbar.setOnClickListener {
             binding.toolbarContainer.visibility = View.GONE
             binding.btnShowToolbar.visibility = View.VISIBLE
-            binding.overflowOverlay.visibility = View.GONE
+            setOverlayVisible(binding.overflowOverlay, false)
         }
 
         binding.menuRotateCcw.setOnClickListener {
             setRotationAngle(binding.rotatableLayout.rotationAngle.rotateCcw())
-            binding.overflowOverlay.visibility = View.GONE
+            setOverlayVisible(binding.overflowOverlay, false)
         }
 
         binding.menuDesktopSite.setOnClickListener {
             tabManager.toggleDesktopMode()
-            binding.overflowOverlay.visibility = View.GONE
+            setOverlayVisible(binding.overflowOverlay, false)
         }
 
         binding.menuHistory.setOnClickListener {
-            binding.overflowOverlay.visibility = View.GONE
+            setOverlayVisible(binding.overflowOverlay, false)
             refreshHistoryUi()
-            binding.historyOverlay.visibility = View.VISIBLE
+            setOverlayVisible(binding.historyOverlay, true)
         }
 
         binding.menuPrivacy.setOnClickListener {
-            binding.overflowOverlay.visibility = View.GONE
+            setOverlayVisible(binding.overflowOverlay, false)
             syncPrivacyUi()
             binding.txtPrivacyStatus.visibility = View.GONE
-            binding.privacyOverlay.visibility = View.VISIBLE
+            setOverlayVisible(binding.privacyOverlay, true)
         }
 
         binding.menuNewTab.setOnClickListener {
             tabManager.createTab(UrlUtils.DEFAULT_HOME_URL, select = true)
-            binding.overflowOverlay.visibility = View.GONE
+            setOverlayVisible(binding.overflowOverlay, false)
         }
 
         binding.menuNewWindow.setOnClickListener {
@@ -345,16 +396,16 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
                 )
             }
             startActivity(newWindowIntent)
-            binding.overflowOverlay.visibility = View.GONE
+            setOverlayVisible(binding.overflowOverlay, false)
         }
 
         binding.menuCloseTab.setOnClickListener {
             tabManager.activeTab()?.let { tabManager.closeTab(it.id) }
-            binding.overflowOverlay.visibility = View.GONE
+            setOverlayVisible(binding.overflowOverlay, false)
         }
 
         binding.anglePickerOverlay.setOnClickListener {
-            binding.anglePickerOverlay.visibility = View.GONE
+            setOverlayVisible(binding.anglePickerOverlay, false)
         }
         binding.angle0.setOnClickListener { pickAngle(RotationAngle.DEG_0) }
         binding.angle90.setOnClickListener { pickAngle(RotationAngle.DEG_90) }
@@ -364,7 +415,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         tabAdapter = TabAdapter(
             onSelect = { tab ->
                 tabManager.selectTab(tab.id)
-                binding.tabSwitcherOverlay.visibility = View.GONE
+                setOverlayVisible(binding.tabSwitcherOverlay, false)
             },
             onClose = { tab ->
                 tabManager.closeTab(tab.id)
@@ -375,16 +426,17 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
 
         binding.btnTabSwitcherNew.setOnClickListener {
             tabManager.createTab(UrlUtils.DEFAULT_HOME_URL, select = true)
-            binding.tabSwitcherOverlay.visibility = View.GONE
+            setOverlayVisible(binding.tabSwitcherOverlay, false)
         }
         binding.btnTabSwitcherClose.setOnClickListener {
-            binding.tabSwitcherOverlay.visibility = View.GONE
+            setOverlayVisible(binding.tabSwitcherOverlay, false)
         }
 
         historyAdapter = HistoryAdapter(
             onOpen = { entry ->
-                tabManager.activeWebView()?.loadUrl(entry.url)
-                binding.historyOverlay.visibility = View.GONE
+                tabManager.loadUrlInActiveTab(entry.url)
+                syncAddressBar(entry.url, force = true)
+                setOverlayVisible(binding.historyOverlay, false)
             },
             onDelete = { entry ->
                 historyEntries = HistoryStorage.removeEntry(historyEntries, entry.id)
@@ -400,11 +452,11 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
             refreshHistoryUi()
         }
         binding.btnHistoryClose.setOnClickListener {
-            binding.historyOverlay.visibility = View.GONE
+            setOverlayVisible(binding.historyOverlay, false)
         }
 
         binding.btnPrivacyClose.setOnClickListener {
-            binding.privacyOverlay.visibility = View.GONE
+            setOverlayVisible(binding.privacyOverlay, false)
         }
         binding.switchLockPhysicalOrientation.setOnCheckedChangeListener { _, isChecked ->
             rotationPrefs.lockPhysicalOrientation = isChecked
@@ -466,40 +518,105 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     }
 
     private fun setupBackNavigation() {
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+        backCallback = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
-                when {
-                    binding.anglePickerOverlay.visibility == View.VISIBLE -> {
-                        binding.anglePickerOverlay.visibility = View.GONE
-                    }
-                    binding.overflowOverlay.visibility == View.VISIBLE -> {
-                        binding.overflowOverlay.visibility = View.GONE
-                    }
-                    binding.tabSwitcherOverlay.visibility == View.VISIBLE -> {
-                        binding.tabSwitcherOverlay.visibility = View.GONE
-                    }
-                    binding.historyOverlay.visibility == View.VISIBLE -> {
-                        binding.historyOverlay.visibility = View.GONE
-                    }
-                    binding.privacyOverlay.visibility == View.VISIBLE -> {
-                        binding.privacyOverlay.visibility = View.GONE
-                    }
-                    customFullscreenView != null -> {
-                        onHideFullscreenView()
-                    }
-                    tabManager.activeWebView()?.canGoBack() == true -> {
-                        tabManager.activeWebView()?.let { webView ->
-                            webView.goBack()
-                            webView.post { syncAddressBar(webView.url) }
-                        }
-                    }
-                    else -> {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                    }
+                if (!handleBackAction()) {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
                 }
             }
-        })
+        }
+        onBackPressedDispatcher.addCallback(this, backCallback)
+    }
+
+    private fun hasVisibleOverlay(): Boolean {
+        return binding.anglePickerOverlay.visibility == View.VISIBLE ||
+            binding.overflowOverlay.visibility == View.VISIBLE ||
+            binding.tabSwitcherOverlay.visibility == View.VISIBLE ||
+            binding.historyOverlay.visibility == View.VISIBLE ||
+            binding.privacyOverlay.visibility == View.VISIBLE
+    }
+
+    private fun shouldInterceptBack(): Boolean {
+        return hasVisibleOverlay() ||
+            customFullscreenView != null ||
+            binding.urlInput.hasFocus() ||
+            tabManager.activeWebView()?.canGoBack() == true
+    }
+
+    private fun updateBackCallbackState() {
+        if (::backCallback.isInitialized) {
+            backCallback.isEnabled = shouldInterceptBack()
+        }
+    }
+
+    private fun setOverlayVisible(overlay: View, visible: Boolean) {
+        overlay.visibility = if (visible) View.VISIBLE else View.GONE
+        updateBackCallbackState()
+    }
+
+    private fun navigateBack(): Boolean {
+        val webView = tabManager.activeWebView() ?: return false
+        if (!webView.canGoBack()) {
+            updateBackCallbackState()
+            return false
+        }
+        webView.goBack()
+        webView.post {
+            syncAddressBar(webView.url)
+            updateBackCallbackState()
+        }
+        updateBackCallbackState()
+        return true
+    }
+
+    private fun navigateForward(): Boolean {
+        val webView = tabManager.activeWebView() ?: return false
+        if (!webView.canGoForward()) return false
+        webView.goForward()
+        webView.post {
+            syncAddressBar(webView.url)
+            updateBackCallbackState()
+        }
+        return true
+    }
+
+    private fun handleBackAction(): Boolean {
+        val handled = when {
+            binding.anglePickerOverlay.visibility == View.VISIBLE -> {
+                setOverlayVisible(binding.anglePickerOverlay, false)
+                true
+            }
+            binding.overflowOverlay.visibility == View.VISIBLE -> {
+                setOverlayVisible(binding.overflowOverlay, false)
+                true
+            }
+            binding.tabSwitcherOverlay.visibility == View.VISIBLE -> {
+                setOverlayVisible(binding.tabSwitcherOverlay, false)
+                true
+            }
+            binding.historyOverlay.visibility == View.VISIBLE -> {
+                setOverlayVisible(binding.historyOverlay, false)
+                true
+            }
+            binding.privacyOverlay.visibility == View.VISIBLE -> {
+                setOverlayVisible(binding.privacyOverlay, false)
+                true
+            }
+            customFullscreenView != null -> {
+                onHideFullscreenView()
+                true
+            }
+            binding.urlInput.hasFocus() -> {
+                binding.urlInput.clearFocus()
+                hideKeyboard(binding.urlInput)
+                syncAddressBar()
+                true
+            }
+            else -> navigateBack()
+        }
+        updateBackCallbackState()
+        return handled
     }
 
     private fun setRotationAngle(angle: RotationAngle) {
@@ -513,13 +630,15 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
 
     private fun pickAngle(angle: RotationAngle) {
         setRotationAngle(angle)
-        binding.anglePickerOverlay.visibility = View.GONE
+        setOverlayVisible(binding.anglePickerOverlay, false)
     }
 
     private fun refreshOverflowMenuState() {
         val webView = tabManager.activeWebView()
         binding.menuBack.isEnabled = webView?.canGoBack() == true
+        binding.menuBack.alpha = if (binding.menuBack.isEnabled) 1f else 0.35f
         binding.menuForward.isEnabled = webView?.canGoForward() == true
+        binding.menuForward.alpha = if (binding.menuForward.isEnabled) 1f else 0.35f
         binding.menuReload.text = if (isCurrentPageLoading) "✕" else "↻"
 
         val isDesktop = tabManager.activeTab()?.isDesktopMode == true
@@ -593,6 +712,9 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         binding.txtHistoryEmpty.setTextColor(onSurfaceVariant)
         binding.txtPrivacyStatus.setTextColor(onSurfaceVariant)
 
+        binding.menuBack.setTextColor(onSurface)
+        binding.menuForward.setTextColor(onSurface)
+        binding.menuReload.setTextColor(onSurface)
         binding.menuHideToolbar.setTextColor(onSurface)
         binding.menuRotateCcw.setTextColor(onSurface)
         binding.menuDesktopSite.setTextColor(onSurface)
@@ -678,6 +800,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
             hideKeyboard(binding.urlInput)
         }
         syncAddressBar(webView.url?.takeIf { it.isNotBlank() } ?: tab.url, force = true)
+        updateBackCallbackState()
     }
 
     override fun onTabListChanged(tabs: List<TabRecord>, activeTabId: String?) {
@@ -688,6 +811,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
     override fun onPageProgress(progress: Int) {
         binding.progressBar.progress = progress
         binding.progressBar.visibility = if (progress in 1..99) View.VISIBLE else View.GONE
+        updateBackCallbackState()
     }
 
     override fun onPageMetaUpdated(url: String, title: String, isLoading: Boolean?) {
@@ -695,6 +819,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
             isCurrentPageLoading = isLoading
         }
         syncAddressBar(url)
+        updateBackCallbackState()
     }
 
     override fun onPageVisited(url: String, title: String) {
@@ -727,6 +852,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
             )
         )
         binding.fullscreenContainer.visibility = View.VISIBLE
+        updateBackCallbackState()
     }
 
     override fun onHideFullscreenView() {
@@ -738,6 +864,7 @@ class MainActivity : AppCompatActivity(), TabManager.Callbacks {
         customFullscreenView = null
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
+        updateBackCallbackState()
     }
 
     private class TabAdapter(
